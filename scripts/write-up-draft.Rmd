@@ -212,7 +212,7 @@ The models with the lowest AICc’s were $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA
 
 ## $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA1 coefficient set to 0
 
-```{r, fig.height=2.75, fig.width=3.75}
+```{r, fig.height=2.25, fig.width=3.5}
 plot.roots(NULL, polyroot(c(1, 0, 0.1871)), size = 3,
            main = "SARIMA(0, 1, 1) (0, 0, 2)6, Reduced, 
            Roots of Seasonal Moving Average")
@@ -220,7 +220,7 @@ plot.roots(NULL, polyroot(c(1, 0, 0.1871)), size = 3,
 
 This model is purely a moving average model, so it can be assumed that it’s stationary. $|\theta_1| < 1$ and the roots of the seasonal moving average component lie outside of the unit circle, so it can be inferred that the model is invertible.
 
-```{r, fig.height=3}
+```{r, fig.height=2.5}
 res1 <- residuals(SARIMA011_002_6_0Check)
 
 plot(res1, type = "l")
@@ -240,7 +240,7 @@ qqline(res1)
 
 Looking at the histogram of residuals, the residuals take on a bell-shaped curve, indicating that the distribution of residuals is normal. Looking at the Q-Q plot, the same story is repeated, where a majority of the points lie on the line. There are points on the right side of the plot that deviate away from the Q-Q line but overall the plot is hinting towards the fact that the residuals are Gaussian.
 
-```{r}
+```{r, fig.height=4}
 par(mfrow = c(1,2))
 acf(res1, lag.max = 25)
 pacf(res1, lag.max = 25)
@@ -261,7 +261,7 @@ Box.test(res1, lag = h1, type = "Ljung-Box", fitdf = 2)
 Box.test(res1^2, lag = h1, type = "Ljung-Box", fitdf = 0)
 ```
 
-The order of the residuals is selected to be 0. None of the tests for linear and non-linear dependence fail, meaning that the residuals have no linear or non-linear dependence. While the model passed every test so far, it did end up rejecting the null hypothesis of the Shapiro-Wilk test. This indicates that the distribution of the residuals of this model is not normal. This will be addressed after the diagnostic checking of SARIMA(2, 1, 1) (0, 0, 2)6, with coefficients set to 0.
+The order of the residuals is selected to be 0. None of the tests for linear and non-linear dependence fail, meaning that the residuals have no linear or non-linear dependence. While the model passed every test so far, it did end up rejecting the null hypothesis of the Shapiro-Wilk test. This indicates that the distribution of the residuals of this model is not normal. This will be addressed after the diagnostic checking of SARIMA(2, 1, 1) (0, 0, 2)6, with AR2 and SMA1 coefficients set to 0.
 
 \newpage
 
@@ -273,7 +273,7 @@ plot.roots(NULL, polyroot(c(1, 0, 0.1875)), size = 3,
            Roots of Seasonal Moving Average")
 ```
 
-Since Phi_2 is set to 0 and $|\phi_1| < 1$, it can be deduced that the model is causal. $|\Theta_1| < 1$ and the roots of the seasonal autoregressive portion of the model lie outside of the unit circle, making it stationary.
+Since $\phi_2$ is set to 0 and $|\phi_1| < 1$, it can be deduced that the model is causal. $|\theta_1| < 1$ and the roots of the seasonal autoregressive portion of the model lie outside of the unit circle, making it stationary.
 
 ```{r, fig.height=3}
 res2 <- residuals(SARIMA211_002_6_0Check)
@@ -318,7 +318,7 @@ Box.test(res2^2, lag = h2, type = "Ljung-Box", fitdf = 0)
 
 The order of the residuals for this model is also selected to be 0. The residuals pass the tests of linearity and non-linearity, but this model suffers from the same problem as the previous one. There is an issue with the Shapiro-Wilk test even though the histogram and Q-Q plot visually appear to be Gaussian.
 
-There is a method on page 44 of the Lecture Notes where a transformation of the model is done. More specifically, there are outliers within the distribution, making it non-Gaussian. To deal with this, the residuals of the model are modeled as an ARMA model. The next step would be to separate the ARMA model into two sides: one with just the residuals of the original model and the other with the AR and MA coefficients and a Gaussian term. Finally, the new definition of residuals would be plugged into the original equation, providing a model that is potentially shifted and has Gaussian residuals. I mentioned that it potentially shifts the model because it is not guaranteed that the model will shift. I mention this now instead of implementing it myself because there is no example code in the course that shows an example of this, and I have been advised by a T.A. to mention it rather than implement it on my own.
+There is a method on page 44 of the Lecture Notes where a transformation of the model is done. More specifically, there are outliers within the distribution, making it non-Gaussian. To deal with this, the residuals of the model are modeled as an ARMA model. The next step would be to separate the ARMA model into two sides: one with just the residuals of the original model and the other with the AR and MA coefficients and a Gaussian term. Finally, the new definition of residuals would be plugged into the original equation, providing a model that is potentially shifted and has Gaussian residuals. I mentioned that it potentially shifts the model because it is not guaranteed that the model will shift. I mention this now instead of implementing it myself because there is no example code in the course that shows how to do this, and I have been advised by a T.A. to mention it rather than implement it on my own.
 
 # Forecasting
 
@@ -385,7 +385,7 @@ As you can see, the forecast did not accurately predict the true monthly free-th
 
 # Conclusion
 
-The primary goal of this project was to predict the average free throws attempted in a month. More specifically, from November to April. While the predictions weren’t too far off, I believe that it would be a stretch to claim that the model used in this project was successful in achieving this goal. While $X_t-X_{t-1} = Z_t-0.4356Z_{t-1} + 0.1871Z_{-12}-0.0815Z_{t-13}$ was not too far off, I’m not sure if I would use it again in this situation. Some ways I think this model could be improved in the future are the implementation of normalizing the residuals that were mentioned before. This method was introduced to me by T.A., Isaiah Katz. Another implementation I hope to make in the future is to allow every month of any regular season of the NBA to be used in training the model. The final implementation I would like to make is allowing for outside variables to affect the output of the model, although this isn’t mentioned in the course. While not perfect, this project serves as a stepping stone in creating an accurate free throws attempted in a month forecaster.
+The primary goal of this project was to predict the average free throws attempted in a month. More specifically, from November to April. While the predictions weren’t too far off, I believe that it would be a stretch to claim that the model used in this project was successful in achieving this goal. While $X_t-X_{t-1} = Z_t-0.4356Z_{t-1} + 0.1871Z_{-12}-0.0815Z_{t-13}$ was not too far off, I’m not sure if I would use it again in this situation. Some ways I think this model could be improved in the future are the implementation of normalizing the residuals that were mentioned before. This method was brought up to me by T.A., Isaiah Katz. Another implementation I hope to make in the future is to allow every month of any regular season of the NBA to be used in training the model. The final implementation I would like to make is allowing for outside variables to affect the output of the model, although this isn’t mentioned in the course. While not perfect, this project serves as a stepping stone in creating an accurate free throws attempted in a month forecaster.
 
 # References
 
