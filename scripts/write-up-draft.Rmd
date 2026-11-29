@@ -206,7 +206,7 @@ The models with the lowest AICc’s were $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA
 
 # Diagnostic Checking
 ## $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA1 coefficient set to 0
-```{r, fig.height=2.75, fig.width=2.75}
+```{r, fig.height=2.75, fig.width=3.75}
 plot.roots(NULL, polyroot(c(1, 0, 0.1871)), size = 3,
            main = "SARIMA(0, 1, 1) (0, 0, 2)6, Reduced, 
            Roots of Seasonal Moving Average")
@@ -258,3 +258,131 @@ Box.test(res1^2, lag = h1, type = "Ljung-Box", fitdf = 0)
 The order of the residuals is selected to be 0. None of the tests for linear and non-linear dependence fail, meaning that the residuals have no linear or non-linear dependence. While the model passed every test so far, it did end up rejecting the null hypothesis of the Shapiro-Wilk test. This indicates that the distribution of the residuals of this model is not normal. This will be addressed after the diagnostic checking of SARIMA(2, 1, 1) (0, 0, 2)6, with coefficients set to 0.
 
 \newpage
+
+## $SARIMA(2, 1, 1) (0, 0, 2)_6$, with AR2 and SMA1 coefficients set to 0
+
+```{r, fig.height=2.75, fig.width=3.75}
+plot.roots(NULL, polyroot(c(1, 0, 0.1875)), size = 3,
+           main = "SARIMA(2, 1, 1) (0, 0, 2)6, Reduced, 
+           Roots of Seasonal Moving Average")
+```
+
+Since Phi_2 is set to 0 and $|\phi_1| < 1$, it can be deduced that the model is causal. $|\Theta_1| < 1$ and the roots of the seasonal autoregressive portion of the model lie outside of the unit circle, making it stationary.
+
+```{r, fig.height=3}
+res2 <- residuals(SARIMA211_002_6_0Check)
+
+plot(res2, type = "l")
+```
+
+Looking at the plot of residuals over time, there visually seems to be no trend, no seasonal trend, no major spikes, and no change in variance. At a glance, the plot of residuals over time appears to be stationary. 
+
+```{r, fig.height=3}
+par(mfrow = c(1,2))
+
+hist(res2, freq = F, ylim = c(0, 13))
+lines(density(res2), col = "dodgerblue4", lwd = 2)
+
+qqnorm(res2)
+qqline(res2)
+```
+
+Looking at the histogram, the residuals take on a bell-shaped curve, which hints that the residuals may be Gaussian. This point is further backed by the Q-Q plot, with a majority of the points lying on the Q-Q line, with only a few points at the end straying away.
+
+```{r}
+par(mfrow = c(1,2))
+acf(res2, lag.max = 25)
+pacf(res2, lag.max = 25)
+```
+
+Both of the plots of ACF and PACF show no significant lags at any point, which passes this portion of the diagnostic check.
+
+\newpage
+
+```{r}
+h2 <- round(sqrt(length(res2)))
+
+ar(res2, aic = TRUE, order.max = NULL, method = c("yule-walker"))
+
+shapiro.test(res2)
+Box.test(res2, lag = h2, type = "Box-Pierce", fitdf = 3)
+Box.test(res2, lag = h2, type = "Ljung-Box", fitdf = 3)
+Box.test(res2^2, lag = h2, type = "Ljung-Box", fitdf = 0)
+```
+
+The order of the residuals for this model is also selected to be 0. The residuals pass the tests of linearity and non-linearity, but this model suffers from the same problem as the previous one. There is an issue with the Shapiro-Wilk test even though the histogram and Q-Q plot visually appear to be Gaussian.
+
+There is a method on page 44 of the Lecture Notes where a transformation of the model is done. More specifically, there are outliers within the distribution, making it non-Gaussian. To deal with this, the residuals of the model are modeled as an ARMA model. The next step would be to separate the ARMA model into two sides: one with just the residuals of the original model and the other with the AR and MA coefficients and a Gaussian term. Finally, the new definition of residuals would be plugged into the original equation, providing a model that is potentially shifted and has Gaussian residuals. I mentioned that it potentially shifts the model because it is not guaranteed that the model will shift. I mention this now instead of implementing it myself because there is no example code in the course that shows an example of this, and I have been advised by a T.A. to mention it rather than implement it on my own. 
+
+# Forecasting
+```{r}
+final_model <- SARIMA011_002_6_0Check
+
+# predicting 6 steps ahead
+pred.tr <- predict(final_model, n.ahead = 6)
+```
+
+Based on the highest AICc and passing every other diagnostic check on residuals, the final model chosen was $SARIMA(0, 1, 1) (0, 0, 2)_6$, with the SMA1 coefficient set to 0. As stated at the beginning of the report, this model will be used to predict the average free throw attempts in the 2019 Regular Season. 
+
+```{r, fig.height=3.75}
+# upper and lower bounds
+U.tr <- pred.tr$pred + 2*pred.tr$se
+L.tr <- pred.tr$pred - 2*pred.tr$se
+
+# forecast on transformed data
+ts.plot(ts_fta_bc, xlim = c(1,length(ts_fta_bc) + 6), ylim = c(min(ts_fta_bc, L.tr), max(U.tr, ts_fta_bc)))
+lines(U.tr, col = "#0000CD", lty = "dashed")
+lines(L.tr, col = "#0000CD", lty = "dashed")
+points((length(ts_fta_bc) + 1):(length(ts_fta_bc)+6), pred.tr$pred, col = "#F88158")
+```
+
+Looking at the forecast on the transformed series, the first thing to note is its wide confidence interval for predictions.  The confidence interval ranges between 2.9 and 3.1, which doesn’t sound that large, but if you look at the range of the y-values, it's almost half of it. Even with this large confidence interval, all of the forecasted predictions lie between 3.0 and 3.1.
+
+```{r, fig.height=3.75}
+# forecast on original series
+pred.orig <- exp(pred.tr$pred)
+U = exp(U.tr)
+L = exp(L.tr)
+
+ts.plot(ts_train, xlim = c(1,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)))
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
+```
+
+The non-transformed series shares this same pattern of having a wide confidence interval and close predictions. The interval roughly ranges from 19 to 24, which is around $\frac{1}{3}$  to $\frac{1}{2}$  of the range of average free throws. 
+
+\newpage
+
+```{r, fig.height=3.7}
+# zoom in on original series
+ts.plot(ts_train, xlim = c(150,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)))
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
+```
+
+Zooming in allows for a better analysis of the predicted values. A majority of the predicted free throws per month lie around 21, but how well did they perform?
+
+```{r, fig.height=3.7}
+ts.plot(ts_fta, xlim = c(150,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)))
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "red")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
+```
+
+As you can see, the forecast did not accurately predict the true monthly free-throw-attempt averages. All forecasts underestimated the true value, and the confidence intervals for November to February didn’t capture the true value either. That being said, the average distance between the true value and the forecasted value was not too far off, with the average value being around 1.8 free throw attempts per month off. While this isn’t the desired accuracy I had hoped for, it leaves room for improvement with a different model and more techniques.
+
+\newpage
+
+# Conclusion
+
+# References
+
+# Appendix 
+
+```{r}
+
+```
+
