@@ -69,6 +69,7 @@ For this report, R was the primary language used for all of the coding, and the 
 \newpage
 
 # Peaking at the Data
+
 ```{r, fig.height=2.5}
 par(mfrow = c(1,2))
 # initial plot
@@ -87,8 +88,10 @@ lines(density(ts_train), col = "dodgerblue4", lwd = 2)
 Looking at the plot of monthly average free throw attempts over time, it is apparent that the data shows a negative linear trend. This means the series lacks a constant mean and is not stationary. In terms of seasonality, it’s hard to tell whether there is a seasonal component at a quick glance. There may be no seasonal term, but more testing would be required to make a firm conclusion on this. Looking at the histogram of the series, it appears to be centered at 25 with a resemblance to a bell-shaped curve. This hints that the series could be approximately normal via the eye test.
 
 # Transforming the Series
+
 ## Box-Cox Transformations
-While visually the series doesn’t have any major changes in variance, using the boxcox function in R tells us that a transformation should be used to stabilize the variance and further normalize the series. 
+
+While visually the series doesn’t have any major changes in variance, using the boxcox function in R tells us that a transformation should be used to stabilize the variance and further normalize the series.
 
 ```{r, fig.height=2.5}
 par(mfrow = c(1,2))
@@ -109,6 +112,7 @@ The confidence interval for lambda is approximately [-1.5, 1.5], with an estimat
 \newpage
 
 ## Differencing the Series
+
 ```{r, fig.height=3.5}
 y <- ts(as.numeric(ts_fta_bc), frequency = 6)
 
@@ -135,6 +139,7 @@ Looking at the series after its transformation and differencing, there appears t
 \newpage
 
 # Model Identification
+
 ```{r, fig.height=3}
 acf(ts_fta_bc_d1, lag.max = 50)
 ```
@@ -193,7 +198,6 @@ Looking at the plot of the partial autocorrelation function (PACF) shows that la
       method = "ML"))
 ```
 
-
 The first model I had was a $SARIMA(2, 1, 1) (0, 0, 2)_6$, which had an AICc of -634.2562. The confidence intervals for the coefficients AR2 and SMA1 included 0, so after setting those values to 0, there was a new model with an AICc of -636.2311.
 
 The second model was a $SARIMA(2, 1, 1) (0, 0, 1)_6$ model with an AICc of -630.6523. Like the first model, this one had coefficients with zero in their confidence intervals. After setting AR1, AR2, and SMA1 to 0, the model had an AICc of -632.8294.
@@ -205,14 +209,16 @@ The last model checked was $SARIMA(0, 1, 1) (0, 0, 2)_6$, which had an AICc of -
 The models with the lowest AICc’s were $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA1 coefficient set to 0, and $SARIMA(2, 1, 1) (0, 0, 2)_6$, with AR2 and SMA1 coefficients set to 0. These are the models chosen to proceed with diagnostic checking.
 
 # Diagnostic Checking
+
 ## $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA1 coefficient set to 0
+
 ```{r, fig.height=2.75, fig.width=3.75}
 plot.roots(NULL, polyroot(c(1, 0, 0.1871)), size = 3,
            main = "SARIMA(0, 1, 1) (0, 0, 2)6, Reduced, 
            Roots of Seasonal Moving Average")
 ```
 
-This model is purely a moving average model, so it can be assumed that it’s stationary. $|\theta_1| < 1$ and the roots of the seasonal moving average component lie outside of the unit circle, so it can be inferred that the model is invertible. 
+This model is purely a moving average model, so it can be assumed that it’s stationary. $|\theta_1| < 1$ and the roots of the seasonal moving average component lie outside of the unit circle, so it can be inferred that the model is invertible.
 
 ```{r, fig.height=3}
 res1 <- residuals(SARIMA011_002_6_0Check)
@@ -232,7 +238,7 @@ qqnorm(res1)
 qqline(res1)
 ```
 
-Looking at the histogram of residuals, the residuals take on a bell-shaped curve, indicating that the distribution of residuals is normal. Looking at the Q-Q plot, the same story is repeated, where a majority of the points lie on the line. There are points on the right side of the plot that deviate away from the Q-Q line but overall the plot is hinting towards the fact that the residuals are Gaussian. 
+Looking at the histogram of residuals, the residuals take on a bell-shaped curve, indicating that the distribution of residuals is normal. Looking at the Q-Q plot, the same story is repeated, where a majority of the points lie on the line. There are points on the right side of the plot that deviate away from the Q-Q line but overall the plot is hinting towards the fact that the residuals are Gaussian.
 
 ```{r}
 par(mfrow = c(1,2))
@@ -275,7 +281,7 @@ res2 <- residuals(SARIMA211_002_6_0Check)
 plot(res2, type = "l")
 ```
 
-Looking at the plot of residuals over time, there visually seems to be no trend, no seasonal trend, no major spikes, and no change in variance. At a glance, the plot of residuals over time appears to be stationary. 
+Looking at the plot of residuals over time, there visually seems to be no trend, no seasonal trend, no major spikes, and no change in variance. At a glance, the plot of residuals over time appears to be stationary.
 
 ```{r, fig.height=3}
 par(mfrow = c(1,2))
@@ -312,9 +318,10 @@ Box.test(res2^2, lag = h2, type = "Ljung-Box", fitdf = 0)
 
 The order of the residuals for this model is also selected to be 0. The residuals pass the tests of linearity and non-linearity, but this model suffers from the same problem as the previous one. There is an issue with the Shapiro-Wilk test even though the histogram and Q-Q plot visually appear to be Gaussian.
 
-There is a method on page 44 of the Lecture Notes where a transformation of the model is done. More specifically, there are outliers within the distribution, making it non-Gaussian. To deal with this, the residuals of the model are modeled as an ARMA model. The next step would be to separate the ARMA model into two sides: one with just the residuals of the original model and the other with the AR and MA coefficients and a Gaussian term. Finally, the new definition of residuals would be plugged into the original equation, providing a model that is potentially shifted and has Gaussian residuals. I mentioned that it potentially shifts the model because it is not guaranteed that the model will shift. I mention this now instead of implementing it myself because there is no example code in the course that shows an example of this, and I have been advised by a T.A. to mention it rather than implement it on my own. 
+There is a method on page 44 of the Lecture Notes where a transformation of the model is done. More specifically, there are outliers within the distribution, making it non-Gaussian. To deal with this, the residuals of the model are modeled as an ARMA model. The next step would be to separate the ARMA model into two sides: one with just the residuals of the original model and the other with the AR and MA coefficients and a Gaussian term. Finally, the new definition of residuals would be plugged into the original equation, providing a model that is potentially shifted and has Gaussian residuals. I mentioned that it potentially shifts the model because it is not guaranteed that the model will shift. I mention this now instead of implementing it myself because there is no example code in the course that shows an example of this, and I have been advised by a T.A. to mention it rather than implement it on my own.
 
 # Forecasting
+
 ```{r}
 final_model <- SARIMA011_002_6_0Check
 
@@ -322,7 +329,7 @@ final_model <- SARIMA011_002_6_0Check
 pred.tr <- predict(final_model, n.ahead = 6)
 ```
 
-Based on the highest AICc and passing every other diagnostic check on residuals, the final model chosen was $SARIMA(0, 1, 1) (0, 0, 2)_6$, with the SMA1 coefficient set to 0. As stated at the beginning of the report, this model will be used to predict the average free throw attempts in the 2019 Regular Season. 
+Based on the highest AICc and passing every other diagnostic check on residuals, the final model chosen was $SARIMA(0, 1, 1) (0, 0, 2)_6$, with the SMA1 coefficient set to 0. As stated at the beginning of the report, this model will be used to predict the average free throw attempts in the 2019 Regular Season.
 
 ```{r, fig.height=3.75}
 # upper and lower bounds
@@ -336,7 +343,7 @@ lines(L.tr, col = "#0000CD", lty = "dashed")
 points((length(ts_fta_bc) + 1):(length(ts_fta_bc)+6), pred.tr$pred, col = "#F88158")
 ```
 
-Looking at the forecast on the transformed series, the first thing to note is its wide confidence interval for predictions.  The confidence interval ranges between 2.9 and 3.1, which doesn’t sound that large, but if you look at the range of the y-values, it's almost half of it. Even with this large confidence interval, all of the forecasted predictions lie between 3.0 and 3.1.
+Looking at the forecast on the transformed series, the first thing to note is its wide confidence interval for predictions. The confidence interval ranges between 2.9 and 3.1, which doesn’t sound that large, but if you look at the range of the y-values, it's almost half of it. Even with this large confidence interval, all of the forecasted predictions lie between 3.0 and 3.1.
 
 ```{r, fig.height=3.75}
 # forecast on original series
@@ -350,7 +357,7 @@ lines(L, col = "#0000CD", lty = "dashed")
 points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
 ```
 
-The non-transformed series shares this same pattern of having a wide confidence interval and close predictions. The interval roughly ranges from 19 to 24, which is around $\frac{1}{3}$  to $\frac{1}{2}$  of the range of average free throws. 
+The non-transformed series shares this same pattern of having a wide confidence interval and close predictions. The interval roughly ranges from 19 to 24, which is around $\frac{1}{3}$ to $\frac{1}{2}$ of the range of average free throws.
 
 \newpage
 
@@ -378,11 +385,275 @@ As you can see, the forecast did not accurately predict the true monthly free-th
 
 # Conclusion
 
+The primary goal of this project was to predict the average free throws attempted in a month. More specifically, from November to April. While the predictions weren’t too far off, I believe that it would be a stretch to claim that the model used in this project was successful in achieving this goal. While $X_t-X_{t-1} = Z_t-0.4356Z_{t-1} + 0.1871Z_{-12}-0.0815Z_{t-13}$ was not too far off, I’m not sure if I would use it again in this situation. Some ways I think this model could be improved in the future are the implementation of normalizing the residuals that were mentioned before. This method was introduced to me by T.A., Isaiah Katz. Another implementation I hope to make in the future is to allow every month of any regular season of the NBA to be used in training the model. The final implementation I would like to make is allowing for outside variables to affect the output of the model, although this isn’t mentioned in the course. While not perfect, this project serves as a stepping stone in creating an accurate free throws attempted in a month forecaster.
+
 # References
 
-# Appendix 
+- \underline{\href{https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores}{NBA Dataset: Box Scores and Stats (1947 - Today) (link is attatched)}}
 
-```{r}
+- Lecture Notes for Weeks 1-9 F26.pdf, page 44
 
+- Lecture 15 Slides F26.pdf
+
+\newpage
+
+# Appendix
+
+```{r, eval=FALSE, echo=TRUE}
+# Initial Set Up and Reading in Data
+
+# uncomment for mac 
+# options(rgl.useNULL = TRUE)
+# Sys.setenv(RGL_USE_NULL = TRUE)
+
+library(tidyverse)
+library(MASS)
+library(ggplot2)
+library(ggfortify)
+library(qpcR)
+source("../class_resources/plot.roots.R")
+set.seed(13)
+
+# reading in original data
+team_stats <- read.csv('../data/TeamStatistics.csv')
+
+# formatting data as monthly averages of free throw 
+fta_monthly <- team_stats %>%
+  # only looking at Regular Season games
+  filter(gameType == "Regular Season") %>%
+  
+  # formatting as monthly events
+  mutate(year_month = floor_date(as_date(gameDate), "month")) %>%
+  group_by(year_month) %>%
+  
+  # average fta per month
+  summarise(fta_monthly = mean(freeThrowsAttempted, na.rm = T),
+            n_games = n()) %>%
+  
+  # filtering out seasons before year 1980 and after 2019
+  filter(year_month >= "1990-10-1", year_month < "2019-10-1") %>%
+  
+  mutate(m = month(year_month), 
+         season = if_else(m >= 10, year(year_month), year(year_month) - 1L))
+
+table(fta_monthly$m)
+
+ts_fta <- fta_monthly %>%
+  filter(!(m %in% c(5,10))) %>%
+  arrange(year_month) %>%
+  pull(fta_monthly) %>% 
+  ts()
+
+# Splitting Data
+ts_train <- ts_fta[1:162]
+ts_test <- ts_fta[163:168]
+
+# initial plot
+t <- 1:length(ts_train)
+
+plot.ts(ts_train, type = "l", xlab = "Time (Months)",
+        ylab = "Average Free Throws Attempts", 
+        main = "Average Free Throw Attempts per Month")
+abline(lm(ts_train ~ t), col = "red", lty = 2)
+
+# initial histogram
+hist(ts_train, xlab = "", freq = F)
+lines(density(ts_train), col = "dodgerblue4", lwd = 2)
+
+# box-cox Transformation
+t <- 1:length(ts_train)
+
+bc_fta <- boxcox(ts_train ~ t)
+
+# obtaining estimate and C.I. of lambda
+bc_fta$x[which(bc_fta$y == max(bc_fta$y))]
+
+ts_fta_bc <- log(ts_train)
+
+# his of transformed series
+hist(ts_fta_bc, xlab = "", freq = F)
+lines(density(ts_fta_bc), col = "dodgerblue4", lwd = 2)
+
+# decomposing transformed series 
+y <- ts(as.numeric(ts_fta_bc), frequency = 6)
+
+decomp <- decompose(y)
+
+plot(decomp)
+
+# differencing series
+
+ts_fta_bc_d1 <- diff(ts_fta_bc, lag = 1)
+var(ts_fta_bc_d1)
+
+ts_fta_bc_d1_1 <- diff(ts_fta_bc_d1, lag = 1)
+var(ts_fta_bc_d1_1)
+
+ts_fta_bc_d6 <- diff(ts_fta_bc, lag = 6)
+var(ts_fta_bc_d6)
+
+ts_fta_bc_d1_6 <- diff(ts_fta_bc_d1, lag = 6)
+var(ts_fta_bc_d1_6)
+
+plot.ts(ts_fta_bc_d1)
+
+# his of transformed and differenced series
+hist(ts_fta_bc_d1, xlab = "", freq = F)
+lines(density(ts_fta_bc_d1), col = "dodgerblue4", lwd = 2)
+
+acf(ts_fta_bc_d1, lag.max = 50)
+pacf(ts_fta_bc_d1, lag.max = 50)
+
+# Checking AICc of each model 
+# SARIMA(2, 1, 1) (0, 0, 2)6
+(SARIMA211_002_6 <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+AICc(SARIMA211_002_6)
+
+(SARIMA211_002_6_0Check <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F, 
+      fixed = c(NA, 0 , NA, 0, NA),
+      method = "ML"))
+AICc(SARIMA211_002_6_0Check)
+
+# SARIMA(2, 1, 1) (0, 0, 1)6
+(SARIMA211_001_6 <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      method = "ML"))
+AICc(SARIMA211_001_6)
+
+(SARIMA211_001_6_0Check <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      transform.pars = F, 
+      fixed = c(0, 0 , NA, 0),
+      method = "ML"))
+AICc(SARIMA211_001_6_0Check)
+
+# SARIMA(0, 1, 1) (0, 0, 1)6
+(SARIMA011_001_6 <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      method = "ML"))
+AICc(SARIMA011_001_6)
+
+(SARIMA011_001_6_0Check <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      transform.pars = F, 
+      fixed = c(NA, 0),
+      method = "ML"))
+AICc(SARIMA011_001_6_0Check)
+
+# SARIMA(0, 1, 1) (0, 0, 2)6
+(SARIMA011_002_6 <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+AICc(SARIMA011_002_6)
+
+(SARIMA011_002_6_0Check <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F,
+      fixed = c(NA, 0, NA),
+      method = "ML"))
+AICc(SARIMA011_002_6_0Check)
+
+# checking stationarity/invertibility with roots
+plot.roots(NULL, polyroot(c(1, 0, 0.1871)), size = 3,
+           main = "SARIMA(0, 1, 1) (0, 0, 2)6, Reduced, 
+           Roots of Seasonal Moving Average")
+
+plot.roots(NULL, polyroot(c(1, 0, 0.1875)), size = 3,
+           main = "SARIMA(2, 1, 1) (0, 0, 2)6, Reduced, 
+           Roots of Seasonal Moving Average")
+
+# diagnostic checking of first model
+res1 <- residuals(SARIMA011_002_6_0Check)
+
+plot(res1, type = "l")
+
+hist(res1, freq = F, ylim = c(0, 13))
+lines(density(res1), col = "dodgerblue4", lwd = 2)
+
+qqnorm(res1)
+qqline(res1)
+
+acf(res1, lag.max = 50)
+pacf(res1, lag.max = 50)
+
+h1 <- round(sqrt(length(res1)))
+
+ar(res1, aic = TRUE, order.max = NULL, method = c("yule-walker"))
+
+shapiro.test(res1)
+Box.test(res1, lag = h1, type = "Box-Pierce", fitdf = 2)
+Box.test(res1, lag = h1, type = "Ljung-Box", fitdf = 2)
+Box.test(res1^2, lag = h1, type = "Ljung-Box", fitdf = 0)
+
+# diagnostic checking of second model 
+res2 <- residuals(SARIMA211_002_6_0Check)
+
+plot(res2, type = "l")
+
+hist(res2, freq = F, ylim = c(0, 13))
+lines(density(res2), col = "dodgerblue4", lwd = 2)
+
+qqnorm(res2)
+qqline(res2)
+
+acf(res2, lag.max = 50)
+pacf(res2, lag.max = 50)
+
+h2 <- round(sqrt(length(res2)))
+
+ar(res2, aic = TRUE, order.max = NULL, method = c("yule-walker"))
+
+shapiro.test(res2)
+Box.test(res2, lag = h2, type = "Box-Pierce", fitdf = 3)
+Box.test(res2, lag = h2, type = "Ljung-Box", fitdf = 3)
+Box.test(res2^2, lag = h2, type = "Ljung-Box", fitdf = 0)
+
+# forecasting
+final_model <- SARIMA011_002_6_0Check
+
+# predicting 6 steps ahead
+pred.tr <- predict(final_model, n.ahead = 6)
+
+# upper and lower bounds
+U.tr <- pred.tr$pred + 2*pred.tr$se
+L.tr <- pred.tr$pred - 2*pred.tr$se
+
+# forecast on transformed data
+ts.plot(ts_fta_bc, xlim = c(1,length(ts_fta_bc) + 6), 
+        ylim = c(min(ts_fta_bc, L.tr), max(U.tr, ts_fta_bc)))
+lines(U.tr, col = "#0000CD", lty = "dashed")
+lines(L.tr, col = "#0000CD", lty = "dashed")
+points((length(ts_fta_bc) + 1):(length(ts_fta_bc)+6), pred.tr$pred, col = "#F88158")
+
+# forecast on original series
+pred.orig <- exp(pred.tr$pred)
+U = exp(U.tr)
+L = exp(L.tr)
+
+ts.plot(ts_train, xlim = c(1,length(ts_train) + 6), ylim = c(min(ts_train, L),
+                                                             max(U, ts_train)))
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig,
+       col = "#F88158")
+
+# zoom in on original series
+ts.plot(ts_train, xlim = c(150,length(ts_train) + 6), ylim = c(min(ts_train, L),
+                                                               max(U, ts_train)))
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
+
+ts.plot(ts_fta, xlim = c(150,length(ts_train) + 6), ylim = c(min(ts_train, L),
+                                                             max(U, ts_train)))
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "red")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
+
+mean(abs(ts_test - pred.orig))
 ```
-
