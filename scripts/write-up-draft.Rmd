@@ -109,6 +109,8 @@ There are two main takeaways from looking at the decomposition of the data. The 
 
 While visually the series doesn’t have any major changes in variance, using the boxcox function in R tells us that a transformation should be used to stabilize the variance and further normalize the series.
 
+\newpage
+
 ```{r, fig.height=2.5}
 par(mfrow = c(1,2))
 
@@ -137,13 +139,40 @@ The confidence interval for lambda is approximately [-1.5, 1.5], with the highes
 par(mfrow = c(1,2))
 ts_fta_bc_d1 <- diff(ts_fta_bc, lag = 1)
 
-plot.ts(ts_fta_bc_d1)
+plot.ts(ts_fta_bc_d1, main = "Differenced at Lag 1", ylab = "")
 
 # acf of transformed and differenced series
-acf(ts_fta_bc_d1)
+acf(ts_fta_bc_d1, main = "ACF Differenced at Lag 1")
+cat("Variance: ", var(ts_fta_bc_d1))
 ```
 
-Looking at the series after its transformation and differencing, there appears to be no more linear trend and a stabilization in variance, which were the main issues before. This finally leads to the series being stationary.
+Looking at the series after differencing at lag 1, the linear trend has been removed from the series and appears to be approximately stationary to the eye. The ACF and variance don’t tell us anything yet but will be used soon in order to tell if the model requires more differencing.
+
+```{r, fig.height=3}
+par(mfrow = c(1,2))
+# differencing at lag 1 and then 1 again
+ts_fta_bc_d1_1 <- diff(ts_fta_bc_d1, lag = 1)
+
+plot.ts(ts_fta_bc_d1_1, main = "Differenced at Lag 1 Twice", ylab = "")
+
+# acf of transformed and differenced series
+acf(ts_fta_bc_d1_1, main = "ACF Differenced at Lag 1 Twice")
+cat("Variance: ", var(ts_fta_bc_d1_1))
+```
+
+After differencing at lag 1 twice, three things stand out to me. First, the plot has more major spikes than before. Second, lag 1 of the ACF has a large negative value. Finally, the variance grew. All of these factors led to the fact that the series is overdifferenced and that the series should not be differenced twice at lag 1.
+
+```{r, fig.height=3}
+par(mfrow = c(1,2))
+# differencing at lag 1 and then 1 again
+ts_fta_bc_d1_6 <- diff(ts_fta_bc_d1, lag = 6)
+
+plot.ts(ts_fta_bc_d1_6, main = "Differenced at Lag 1 and 6", ylab = "")
+
+# acf of transformed and differenced series
+acf(ts_fta_bc_d1_6, main = "ACF Differenced at Lag 1 and 6")
+cat("Variance: ", var(ts_fta_bc_d1_6))
+```
 
 \newpage
 
