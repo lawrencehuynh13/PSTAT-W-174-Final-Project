@@ -25,15 +25,15 @@ set.seed(13)
 
 # Introduction
 
-Free throws, everyone’s least favorite form of scoring in the NBA. In recent years, free throw attempts have been one of the most talked-about statistics when it comes to assessing the skills of a player's offense. This talking point has been amplified by the most recent Most Valuable Player of the NBA, Shai Gilgeous-Alexander, and his play style, which leads to him being called a flopper. This term is given to players who are seen to exaggerate contact and flail in order to get a foul called on the opposing team. With inspiration from this, I wanted to know if it was possible to accurately predict the average free throw attempts taken by teams every month. In the final model, a SARIMA(0,1,1)(0,0,2)6 model was used which takes the form $(1-B)X_t= (1+\theta_1B)(1+\Theta_1B^6+\Theta_2B^{12})Z_t$. While I was not successful in predicting this, the predictions themselves were not too far off and leaves room for another model that can accurately achieve the original goal.
+Free throws, everyone’s least favorite form of scoring in the NBA. In recent years, free throw attempts have been one of the most talked-about statistics when it comes to assessing the skills of a player's offense. This talking point has been amplified by the most recent Most Valuable Player of the NBA, Shai Gilgeous-Alexander, and his play style, which leads to him being called a flopper. This term is given to players who are seen to exaggerate contact and flail in order to get a foul called on the opposing team. With inspiration from this, I wanted to know if it was possible to accurately predict the average free throw attempts taken by teams every month. In the final model, a $SARIMA(0,1,1)(0,0,2)_6$ model was used which takes the form $(1-B)X_t= (1+\theta_1B)(1+\Theta_1B^6+\Theta_2B^{12})Z_t$. While I was not successful in predicting this, the predictions themselves were not too far off and leaves room for another model that can accurately achieve the original goal.
 
-## Methodology 
+## Methodology
 
-In this project, the Box-Jenkins methodology was applied to predict the monthly averages of free throw attempts. The Box-Jenkins method is compatible with nonstationary time series with polynomial trend and period. This method for time-series analysis can be broken down into the following stages: identification, estimation, diagnostic checking, and forecasting. The first step is to plot the data and to determine whether the series is stationary, non-seasonal, or has a constant variance. If any of those requirements are violated, the model needs differencing or transformation to remove undesired characteristics. 
+In this project, the Box-Jenkins methodology was applied to predict the monthly averages of free throw attempts. The Box-Jenkins method is compatible with nonstationary time series with polynomial trend and period. This method for time-series analysis can be broken down into the following stages: identification, estimation, diagnostic checking, and forecasting. The first step is to plot the data and to determine whether the series is stationary, non-seasonal, or has a constant variance. If any of those requirements are violated, the model needs differencing or transformation to remove undesired characteristics.
 
-Once that is established, identify the orders of the SARIMA model. A SARIMA model takes the form $\phi(B)\Phi(B^s)(1-B)^d(1-B^s)^DX_t=\theta(B)\Theta(B^s)Z_t$, where $Zt$ ~ Gaussian White Noise. $\theta(z)$ represents the non-seasonal moving average portion of the model with order q and $\Theta(z)$ takes on the seasonal moving average portion of the model with order Q. q and Q are determined by looking at any significant lags 1, 2, 3, … and 1s, 2s, 3s… on the Autocorrelation Function (ACF). $\phi(z)$ has an order p and represents the non-seasonal portion of the model.  $\Phi(z)$ represents the seasonal portion of the model with order P. Similarly to moving averages, p and P are found by looking at lags 1, 2, 3, … and 1s, 2s, 3s… but on the Partial  Autocorrelation Function (PACF).
+Once that is established, identify the orders of the SARIMA model. A SARIMA model takes the form $\phi(B)\Phi(B^s)(1-B)^d(1-B^s)^DX_t=\theta(B)\Theta(B^s)Z_t$, where $Zt$ \~ Gaussian White Noise. $\theta(z)$ represents the non-seasonal moving average portion of the model with order q and $\Theta(z)$ takes on the seasonal moving average portion of the model with order Q. q and Q are determined by looking at any significant lags 1, 2, 3, … and 1s, 2s, 3s… on the Autocorrelation Function (ACF). $\phi(z)$ has an order p and represents the non-seasonal portion of the model. $\Phi(z)$ represents the seasonal portion of the model with order P. Similarly to moving averages, p and P are found by looking at lags 1, 2, 3, … and 1s, 2s, 3s… but on the Partial Autocorrelation Function (PACF).
 
-Once a model is chosen, the residuals are checked to see whether they resemble Gaussian white noise, have no significant lags, and have no linear/non-linear correlation. If the residuals pass all of the checks, then the model can be used to forecast future events. In the situation where it does not pass these checks, a person would have to go back and see what is wrong with the model. 
+Once a model is chosen, the residuals are checked to see whether they resemble Gaussian white noise, have no significant lags, and have no linear/non-linear correlation. If the residuals pass all of the checks, then the model can be used to forecast future events. In the situation where it does not pass these checks, a person would have to go back and see what is wrong with the model.
 
 ## Data
 
@@ -91,7 +91,7 @@ abline(lm(ts_train ~ t), col = "red", lty = 2)
 abline(h = mean(ts_train), col = "blue")
 ```
 
-Looking at the plot of monthly average free throw attempts over time, it is apparent that the data shows a negative linear trend. On the plot, the mean line is represented by the blue line and the trend is represented as the red dashed line. This means the series lacks a constant mean and is not stationary. In terms of seasonality, it’s hard to tell whether there is a seasonal component at a quick glance. There may be no seasonal term, but more testing would be required to make a firm conclusion on this. 
+Looking at the plot of monthly average free throw attempts over time, it is apparent that the data shows a negative linear trend. On the plot, the mean line is represented by the blue line and the trend is represented as the red dashed line. This means the series lacks a constant mean and is not stationary. In terms of seasonality, it’s hard to tell whether there is a seasonal component at a quick glance. There may be no seasonal term, but more testing would be required to make a firm conclusion on this.
 
 ```{r, fig.height=3.5}
 y <- ts(as.numeric(ts_train), frequency = 6)
@@ -125,9 +125,7 @@ hist(ts_fta_bc, xlab = "", freq = F)
 lines(density(ts_fta_bc), col = "dodgerblue4", lwd = 2)
 ```
 
-$$f_{\lambda}(U_t) = \ln(U_t), \text{ if } U_t > 0 \text{ and } \lambda = 0$$
-$$f_{\lambda}(U_t) = \frac{1}{\lambda}(U^\lambda_t-1), \text{ if } U_t \ge 0 \text{ and } \lambda \ne 0$$
-
+$$f_{\lambda}(U_t) = \ln(U_t), \text{ if } U_t > 0 \text{ and } \lambda = 0$$ $$f_{\lambda}(U_t) = \frac{1}{\lambda}(U^\lambda_t-1), \text{ if } U_t \ge 0 \text{ and } \lambda \ne 0$$
 
 The confidence interval for lambda is approximately [-1.5, 1.5], with the highest likelihood $\lambda = 0.0606$. There are two things that can be done with this information, the first being to not transform the data. The confidence interval is wide and includes -1/1, which indicates that a transformation would be unnecessary for this model. When looking at the highest likelihood $\lambda$, it can be approximated to be 0, making the second decision of taking the log of the series the optimal decision. With all of this information, I ultimately decided to take the log of the series. Looking at the histogram of the transformed data, the histogram now resembles a bell-shaped curve even more than before.
 
@@ -174,21 +172,33 @@ acf(ts_fta_bc_d1_6, main = "ACF Differenced at Lag 1 and 6")
 cat("Variance: ", var(ts_fta_bc_d1_6))
 ```
 
+Before talking about differencing at lag 6, it should be noted as to why I chose 6 as the seasonal component of the model. In most time series models shown in the class, we use 12 because we are covering the months in the year. In this project, months are still being dealt with but we are only looking at months from November to April. This makes 6 our seasonal component. After differencing at lag 1 and then lag 6, a few things are apparent. The first thing that stands out is that lag 6 is protruding towards -0.5 like when lag 1 was differenced twice. The second thing that is apparent is that the variance has increased when this difference was done. Like with differencing at lag 1 twice, these factors led to the fact that the series is overdifferenced and that this is not the model that should be proceeded with.
+
+```{r, fig.height=3}
+hist(ts_fta_bc_d1, xlab = "", freq = F, main = "Histogram of the Series Differenced at 1")
+curve(dnorm(x, mean = mean(ts_fta_bc_d1), sd = sd(ts_fta_bc_d1)), add = T
+      , col = "dodgerblue4", lwd = 2)
+```
+
+After deciding that the model should only be differenced at lag 1, the histogram of the series appears to be approximately normal. The blue line over the graph is the true normal distribution and the histogram roughly follows it. It should be noted that there is a small outlier at 0.15.
+
 \newpage
 
 # Model Identification
 
 ```{r, fig.height=3}
-acf(ts_fta_bc_d1, lag.max = 50)
+acf(ts_fta_bc_d1, lag.max = 8, main = "ACF of the Differenced Series")
+acf(ts_fta_bc_d1, lag.max = 50, main = "ACF of the Differenced Series Zoomed Out")
 ```
 
 Looking at the plot of the autocorrelation function (ACF), 3 lags stand out to me. The first of the three lags was lag 1, hinting towards the fact that q may equal 1 for the model. The other two lags that stood out to me were lags 6 and 12. While this could indicate that q is equal to 6 or 12 as well, it more importantly indicates that Q is equal to 1 or 2 with s equaling 6.
 
 ```{r, fig.height=3}
-pacf(ts_fta_bc_d1, lag.max = 50)
+pacf(ts_fta_bc_d1, lag.max = 8, main = "PACF of the Differenced Series")
+pacf(ts_fta_bc_d1, lag.max = 50, main = "PACF of the Differenced Series Zoomed Out")
 ```
 
-Looking at the plot of the partial autocorrelation function (PACF) shows that lags 1, 2, and 12 are significant and that p and P may be equal to 2. However, there is a possibility that the behavior of the PACF is a result of q equaling 1. This means that there is a possibility that p and P could equal 0. With these options for p, P, q, and Q, I proceeded to identify the best SARIMA model based on the AICc.
+The partial autocorrelation function (PACF) plot shows that lags 1, 2, and 12 are significant, and that p and P may be equal to 2. However, the PACF behavior may result from q = 1. This means that there is a possibility that p and P could equal 0. With these options for p, P, q, and Q, I proceeded to identify the best SARIMA model based on the AICc. Because there were multiple models I was testing, I decided to only show the output of the most important models based on the lowest AICc.
 
 ```{r, results='hide'}
 # SARIMA(2, 1, 1) (0, 0, 2)6
@@ -236,15 +246,58 @@ Looking at the plot of the partial autocorrelation function (PACF) shows that la
       method = "ML"))
 ```
 
+\newpage
+
+```{r}
+# SARIMA(2, 1, 1) (0, 0, 2)6
+(SARIMA211_002_6 <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+
+(SARIMA211_002_6_0Check <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F, 
+      fixed = c(NA, 0 , NA, 0, NA),
+      method = "ML"))
+```
+
 The first model I had was a $SARIMA(2, 1, 1) (0, 0, 2)_6$, which had an AICc of -634.2562. The confidence intervals for the coefficients AR2 and SMA1 included 0, so after setting those values to 0, there was a new model with an AICc of -636.2311.
 
 The second model was a $SARIMA(2, 1, 1) (0, 0, 1)_6$ model with an AICc of -630.6523. Like the first model, this one had coefficients with zero in their confidence intervals. After setting AR1, AR2, and SMA1 to 0, the model had an AICc of -632.8294.
 
 The third model was a $SARIMA(0, 1, 1) (0, 0, 1)_6$ model with an AICc of -633.1492. This model only had one coefficient with a 0 in its confidence interval, and after setting SMA1 to 0, the model had an AICc of -633.0087.
 
+\newpage
+
+```{r}
+# SARIMA(0, 1, 1) (0, 0, 2)6
+(SARIMA011_002_6 <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+
+(SARIMA011_002_6_0Check <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F,
+      fixed = c(NA, 0, NA),
+      method = "ML"))
+```
+
 The last model checked was $SARIMA(0, 1, 1) (0, 0, 2)_6$, which had an AICc of -635.8101. The same story goes for this model, where SMA1 has a 0 in its confidence interval. After setting it to 0, it has an AICc of -636.9463.
 
+| SARIMA Model | AICc Value |
+|------------------------------------|------------------------------------|
+| $SARIMA(2,1,1)(0,0,2)_6$ | -634.2562 |
+| $SARIMA(2,1,1)(0,0,2)_6$ AR2 and SMA1 coefficients set to 0 | ***-636.2311*** |
+| $SARIMA(2,1,1)(0,0,1)_6$ | -630.6523 |
+| $SARIMA(2,1,1)(0,0,1)_6$ AR1, AR2, and SMA1 coefficients set to 0 | -632.8294 |
+| $SARIMA(0,1,1)(0,0,1)_6$ | -633.1492 |
+| $SARIMA(0,1,1)(0,0,1)_6$ SMA1 coefficient set to 0 | -633.0087 |
+| $SARIMA(0,1,1)(0,0,2)_6$ | -635.8101 |
+| $SARIMA(0,1,1)(0,0,2)_6$ SMA1 coefficient set to 0 | ***-636.9463*** |
+
 The models with the lowest AICc’s were $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA1 coefficient set to 0, and $SARIMA(2, 1, 1) (0, 0, 2)_6$, with AR2 and SMA1 coefficients set to 0. These are the models chosen to proceed with diagnostic checking.
+
+The table above is a compilation of all of the potential models and their AICc in order of when they were presented. The models with the lowest AICc’s were $SARIMA(0, 1, 1) (0, 0, 2)_6$, with the SMA1 coefficient set to 0, and $SARIMA(2, 1, 1) (0, 0, 2)_6$, with the AR2 and SMA1 coefficients set to 0. These AICc values are bolded. These are the models chosen to proceed with diagnostic checking.
 
 # Diagnostic Checking
 
