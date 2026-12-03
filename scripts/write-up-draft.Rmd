@@ -301,43 +301,49 @@ The table above is a compilation of all of the potential models and their AICc i
 
 # Diagnostic Checking
 
+When applying diagnostic checks on residuals, the main goal is to see whether the residuals resemble Gaussian white noise to assess the model’s fit. When looking at the plot of the residuals, there should be no trend, seasonal trend, or change in variance. If any of the following exists, that means something was missed when differencing or transforming the series. 
+
+The next step is to assess whether the residuals are Gaussian, which is done in three ways. The first way is to check whether the histogram of the residuals resembles a symmetric bell-shaped curve. The second way is to plot the residuals on a Normal Q-Q plot and check whether a majority of the points are plotted on the Q-Q line. The last way to check is by using the Shapiro-Wilk test. $H_0$ says that the residuals are normally distributed/Gaussian. $H_a$ says that the residuals are not normally distributed. We use the test statistic $W=\frac{(\sum_{i=1}^na_ix_{(i)})^2}{\sum_{i=1}^n(x_i\bar x)^2}$ and reject normality if the values of W are too small or when the p-value is less than 5%.
+
+When looking at the ACF and PACF of the residuals, there should be no significant lags which reflect the characteristics of white noise. The Yule-Walker fit on the residuals should also reflect this with an estimation of AR(0). Anything else would indicate that there is an autoregressive structure within the residuals that needs to be implemented in the model. 
+
+The Portmanteau Tests, in general, all check for whether the residuals resemble white noise but in different ways. The Box-Pierce test has the null hypothesis that the residuals are white noise (due to correlation) up to lag h, where h is approximately $\sqrt{n}$ where n represents the sample size. The alternative hypothesis would be the contrast, where the residuals are not white noise. The test statistic is $Q_w=n\sum_{j=1}^h\hat\rho_{\hat W}^2(j) \sim \chi^2(h-p-q)$. We reject the null hypothesis when $Q_W > \chi^2_{(1-\alpha)}(h-p-q)$ or when $p < \alpha$. The Ljung-Box test has a similar null and alternative hypothesis, but has a different test statistic because of the addition of a weighting factor. It has the test statistic $\tilde{Q}_W=n(n+2)\sum_{j=1}^h\hat\rho_{\hat W}^2(j)/(n-j) \sim \chi^2(h-p-q)$ and rejects when  $p < \alpha$ or $\tilde{Q}_W > \chi^2_{(1-\alpha)}(h-p-q)$. Finally, McLeod-Li checks whether the squared residuals are correlated. Its null hypothesis states the squared residuals are not correlated and the alternative hypothesis assumes the opposite. It has a test statistic of $\tilde{Q}_{WW}=n(n+2)\sum_{j=1}^h \tilde\rho_{\hat W \hat W}^2 (j)/(n-j) \sim \chi^2(h)$ and rejects when  $p < \alpha$ or $\tilde{Q}_{WW}>X^2_{1-\alpha}(h)$. Note that $\hat{\rho}_{\hat W \hat W}(h) = \sum_{t=1}^{n-h}(\hat W^2_t - \bar W^2)(\hat W^2_{t+h} - \bar W^2)/\sum_{t=1}^n(\hat W^2_t - \bar W^2)^2, h=1,2,...$.If all of these tests are passed, then the model can proceed to forecasting, but if not, something in the model has to be tweaked. For all tests $\alpha=0.05$.
+
 ## $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA1 coefficient set to 0
 
-```{r, fig.height=2.25, fig.width=3.5}
+```{r, fig.height=3, fig.width=3.5}
 plot.roots(NULL, polyroot(c(1, 0, 0.1871)), size = 3,
-           main = "SARIMA(0, 1, 1) (0, 0, 2)6, Reduced, 
-           Roots of Seasonal Moving Average")
+           main = "Roots of Seasonal Moving Average")
 ```
 
 This model is purely a moving average model, so it can be assumed that it’s stationary. $|\theta_1| < 1$ and the roots of the seasonal moving average component lie outside of the unit circle, so it can be inferred that the model is invertible.
 
-```{r, fig.height=2.5}
+```{r, fig.height=3}
 res1 <- residuals(SARIMA011_002_6_0Check)
 
-plot(res1, type = "l")
+plot(res1, type = "l", ylab = "Residuals", main = "Plot of Residuals")
 ```
 
-The residuals seem to be stationary, with no clear indication of linear trend, seasonal trend, major change in variance, or major spikes.
+The residuals seem to be stationary, with no clear indication of linear trend, seasonal trend, major change in variance, or major spikes. In other words, the plot of residuals over time resembles white noise. 
 
 ```{r, fig.height=3}
 par(mfrow = c(1,2))
 
-hist(res1, freq = F, ylim = c(0, 13))
+hist(res1, freq = F, ylim = c(0, 13), main = "Histogram of Residuals")
 lines(density(res1), col = "dodgerblue4", lwd = 2)
 
 qqnorm(res1)
 qqline(res1)
 ```
 
-Looking at the histogram of residuals, the residuals take on a bell-shaped curve, indicating that the distribution of residuals is normal. Looking at the Q-Q plot, the same story is repeated, where a majority of the points lie on the line. There are points on the right side of the plot that deviate away from the Q-Q line but overall the plot is hinting towards the fact that the residuals are Gaussian.
+Looking at the histogram of residuals, the residuals take on a symmetric bell-shaped curve, indicating that the distribution of residuals is normal. Looking at the Q-Q plot, the same story is repeated, where a majority of the points lie on the Q-Q line. There are points on the right side of the plot that deviate away from the Q-Q line, but overall the plot is hinting towards the fact that the residuals are Gaussian. 
 
 ```{r, fig.height=4}
-par(mfrow = c(1,2))
-acf(res1, lag.max = 25)
-pacf(res1, lag.max = 25)
+acf(res1, lag.max = 25, main = "ACF of Residuals")
+pacf(res1, lag.max = 25, main = "PACF of Residuals")
 ```
 
-Both of the plots of ACF and PACF show no significant lags at any point. Because they are insignificant, they can be counted as zeros.
+Both of the plots of ACF and PACF show no significant lags at any point. Because they are insignificant, they can be counted as zeros. This indicates that there is no moving average model, autoregressive model, or a mixture of the two models that can represent the residuals. 
 
 \newpage
 
@@ -352,7 +358,7 @@ Box.test(res1, lag = h1, type = "Ljung-Box", fitdf = 2)
 Box.test(res1^2, lag = h1, type = "Ljung-Box", fitdf = 0)
 ```
 
-The order of the residuals is selected to be 0. None of the tests for linear and non-linear dependence fail, meaning that the residuals have no linear or non-linear dependence. While the model passed every test so far, it did end up rejecting the null hypothesis of the Shapiro-Wilk test. This indicates that the distribution of the residuals of this model is not normal. This will be addressed after the diagnostic checking of SARIMA(2, 1, 1) (0, 0, 2)6, with AR2 and SMA1 coefficients set to 0.
+The order of the residuals is selected to be 0, which supports the previous statement. None of the Portmanteau tests fail, meaning that we have residuals that resemble white noise. h was approximated to be 13, but why are the degrees of freedom on the Box-Pierce/Ljung-Box test 11 and not 10? This is because the SMA1 coefficient is set to 0, meaning that its coefficient was not estimated from the data. This is why the degrees of freedom on those tests are 11. While the model passed every test so far, it did end up rejecting the null hypothesis of the Shapiro-Wilk test. This indicates that the distribution of the residuals of this model is not normal. This will be addressed after the diagnostic checking of SARIMA(2, 1, 1) (0, 0, 2)6, with AR2 and SMA1 coefficients set to 0.
 
 \newpage
 
@@ -372,7 +378,7 @@ res2 <- residuals(SARIMA211_002_6_0Check)
 plot(res2, type = "l")
 ```
 
-Looking at the plot of residuals over time, there visually seems to be no trend, no seasonal trend, no major spikes, and no change in variance. At a glance, the plot of residuals over time appears to be stationary.
+Looking at the plot of residuals over time, there visually seems to be no trend, no seasonal trend, no major spikes, and no change in variance. At a glance, the plot of residuals over time appears to be stationary and resembles white noise.
 
 ```{r, fig.height=3}
 par(mfrow = c(1,2))
@@ -384,7 +390,7 @@ qqnorm(res2)
 qqline(res2)
 ```
 
-Looking at the histogram, the residuals take on a bell-shaped curve, which hints that the residuals may be Gaussian. This point is further backed by the Q-Q plot, with a majority of the points lying on the Q-Q line, with only a few points at the end straying away.
+Looking at the histogram, the residuals take on a symmetric bell-shaped curve, which hints that the residuals may be Gaussian. This point is further backed by the Q-Q plot, with a majority of the points lying on the Q-Q line, with only a few points at the end straying away. Both of these plots support the fact that the residuals may be Gaussian. 
 
 ```{r}
 par(mfrow = c(1,2))
@@ -392,7 +398,7 @@ acf(res2, lag.max = 25)
 pacf(res2, lag.max = 25)
 ```
 
-Both of the plots of ACF and PACF show no significant lags at any point, which passes this portion of the diagnostic check.
+Both of the plots of ACF and PACF show no significant lags at any point, which passes this portion of the diagnostic check. This is ideal because this hints towards the fact that the residuals cannot be represented as a moving average model, an autoregressive model, or a combination of the two. 
 
 \newpage
 
@@ -407,7 +413,7 @@ Box.test(res2, lag = h2, type = "Ljung-Box", fitdf = 3)
 Box.test(res2^2, lag = h2, type = "Ljung-Box", fitdf = 0)
 ```
 
-The order of the residuals for this model is also selected to be 0. The residuals pass the tests of linearity and non-linearity, but this model suffers from the same problem as the previous one. There is an issue with the Shapiro-Wilk test even though the histogram and Q-Q plot visually appear to be Gaussian.
+The order of the residuals for this model is also selected to be 0. All of the Portmanteau tests passed, further implying that the residuals resemble white noise. The degrees of freedom for the Box-Pierce/Ljung-Box test are 10 because the AR2 and the SMA1 coefficients are set to 0. By estimating only 3 coefficients, the degrees of freedom for those tests are 10. This model suffers from the same problem as the previous one. There is an issue with the Shapiro-Wilk test even though the histogram and Q-Q plot visually appear to be Gaussian.
 
 There is a method on page 44 of the Lecture Notes where a transformation of the model is done. More specifically, there are outliers within the distribution, making it non-Gaussian. To deal with this, the residuals of the model are modeled as an ARMA model. The next step would be to separate the ARMA model into two sides: one with just the residuals of the original model and the other with the AR and MA coefficients and a Gaussian term. Finally, the new definition of residuals would be plugged into the original equation, providing a model that is potentially shifted and has Gaussian residuals. I mentioned that it potentially shifts the model because it is not guaranteed that the model will shift. I mention this now instead of implementing it myself because there is no example code in the course that shows how to do this, and I have been advised by a T.A. to mention it rather than implement it on my own.
 
@@ -418,23 +424,13 @@ final_model <- SARIMA011_002_6_0Check
 
 # predicting 6 steps ahead
 pred.tr <- predict(final_model, n.ahead = 6)
-```
 
-Based on the highest AICc and passing every other diagnostic check on residuals, the final model chosen was $SARIMA(0, 1, 1) (0, 0, 2)_6$, with the SMA1 coefficient set to 0. As stated at the beginning of the report, this model will be used to predict the average free throw attempts in the 2019 Regular Season.
-
-```{r, fig.height=3.75}
 # upper and lower bounds
 U.tr <- pred.tr$pred + 2*pred.tr$se
 L.tr <- pred.tr$pred - 2*pred.tr$se
-
-# forecast on transformed data
-ts.plot(ts_fta_bc, xlim = c(1,length(ts_fta_bc) + 6), ylim = c(min(ts_fta_bc, L.tr), max(U.tr, ts_fta_bc)))
-lines(U.tr, col = "#0000CD", lty = "dashed")
-lines(L.tr, col = "#0000CD", lty = "dashed")
-points((length(ts_fta_bc) + 1):(length(ts_fta_bc)+6), pred.tr$pred, col = "#F88158")
 ```
 
-Looking at the forecast on the transformed series, the first thing to note is its wide confidence interval for predictions. The confidence interval ranges between 2.9 and 3.1, which doesn’t sound that large, but if you look at the range of the y-values, it's almost half of it. Even with this large confidence interval, all of the forecasted predictions lie between 3.0 and 3.1.
+Based on the highest AICc and passing every other diagnostic check on residuals, the final model chosen was $SARIMA(0, 1, 1) (0, 0, 2)_6$, with the SMA1 coefficient set to 0 and has the equation $X_t-X_{t-1} = Z_t-0.4356Z_{t-1} + 0.1871Z_{-12}-0.0815Z_{t-13}$. As stated at the beginning of the report, this model will be used to predict the average free throw attempts in the 2019 Regular Season using the predict function in R.
 
 ```{r, fig.height=3.75}
 # forecast on original series
@@ -442,37 +438,32 @@ pred.orig <- exp(pred.tr$pred)
 U = exp(U.tr)
 L = exp(L.tr)
 
-ts.plot(ts_train, xlim = c(1,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)))
+ts.plot(ts_train, xlim = c(1,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)), main = "Forecasted Average Free Throws per Month", 
+        ylab = "Average Free Throws", xlab = "Time(Months)")
 lines(U, col = "#0000CD", lty = "dashed")
 lines(L, col = "#0000CD", lty = "dashed")
 points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
 ```
 
-The non-transformed series shares this same pattern of having a wide confidence interval and close predictions. The interval roughly ranges from 19 to 24, which is around $\frac{1}{3}$ to $\frac{1}{2}$ of the range of average free throws.
+The original series was done on the log of the original data, due to the Box-Cox transformation, and to convert the forecast/confidence intervals back to the original state, the exponential of each value was taken. The confidence interval is represented by the blue dashed line and the forecasted predictions are represented by the orange circles. The non-transformed series has a wide confidence interval and closely bunched predictions, centered roughly around 21. The interval roughly ranges from 19 to 24, which is around 13 to 12 of the range of average free throws.
 
-\newpage
+```{r, fig.height=3}
+ts.plot(ts_train, xlim = c(150,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)), main = "Forecasted Average Free Throws per Month", xlab = "Time(Month)",
+        ylab = "Average Free Throws")
 
-```{r, fig.height=3.7}
-# zoom in on original series
-ts.plot(ts_train, xlim = c(150,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)))
+# testing data line
+lines((length(ts_train)+1):(length(ts_train)+length(ts_test)), ts_test, col = "#43CD80")
+
+# confidence interval lines
 lines(U, col = "#0000CD", lty = "dashed")
 lines(L, col = "#0000CD", lty = "dashed")
-points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
-```
 
-Zooming in allows for a better analysis of the predicted values. A majority of the predicted free throws per month lie around 21, but how well did they perform?
-
-```{r, fig.height=3.7}
-ts.plot(ts_fta, xlim = c(150,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)))
-lines(U, col = "#0000CD", lty = "dashed")
-lines(L, col = "#0000CD", lty = "dashed")
+# layered forecast points
 points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "red")
 points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
 ```
 
-As you can see, the forecast did not accurately predict the true monthly free-throw-attempt averages. All forecasts underestimated the true value, and the confidence intervals for November to February didn’t capture the true value either. That being said, the average distance between the true value and the forecasted value was not too far off, with the average value being around 1.8 free throw attempts per month off. While this isn’t the desired accuracy I had hoped for, it leaves room for improvement with a different model and more techniques.
-
-\newpage
+The black line from months 150 to 162 is the original data and the green line from months 163 to 168 represents the testing data. As you can see, the forecast did not accurately predict the true monthly free-throw-attempt averages. All forecasts underestimated the true value, and the confidence intervals for November to February didn’t capture the true value either. This poor performance could be due to the jump in the monthly average of free throw attempts which the model struggled to detect/account for. That being said, the average distance between the true value and the forecasted value was not too far off, with the average value being around 1.8 free throw attempts per month off. While this isn’t the accuracy I had hoped for, it leaves room for improvement with a different model and more techniques.
 
 # Conclusion
 
@@ -482,11 +473,15 @@ The primary goal of this project was to predict the average free throws attempte
 
 - \underline{\href{https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores}{NBA Dataset: Box Scores and Stats (1947 - Today) (link is attatched)}}
 
-- Lecture Notes for Weeks 1-9 F26.pdf, page 44
+- Lecture Notes for Weeks 1-9 F26, page 42-44
 
-- Lecture 15 Slides F26.pdf
+- Lecture 15 Slides F26
 
 - Week 4, Lecture Slides
+
+- Week 6, Lecture Slides
+
+- Check your Understanding: Weeks 6-7
 
 \newpage
 
