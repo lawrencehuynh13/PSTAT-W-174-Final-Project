@@ -1,0 +1,766 @@
+---
+title: "Predicting Monthly Averages of Free Throw Attempts in the NBA"
+subtitle: "PSTATW 174"
+author: "Lawrence Huynh"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = F, warning = F, message = F)
+```
+
+```{r}
+library(tidyverse)
+library(MASS)
+library(ggplot2)
+library(ggfortify)
+library(qpcR)
+source("../class_resources/plot.roots.R")
+set.seed(13)
+```
+
+# Introduction
+
+Free throws, everyone’s least favorite form of scoring in the NBA. In recent years, free throw attempts have been one of the most talked-about statistics when it comes to assessing the skills of a player's offense. This talking point has been amplified by the most recent Most Valuable Player of the NBA, Shai Gilgeous-Alexander, and his play style, which leads to him being called a flopper. This term is given to players who are seen to exaggerate contact and flail in order to get a foul called on the opposing team. With inspiration from this, I wanted to know if it was possible to accurately predict the average free throw attempts taken by teams every month. In the final model, a $SARIMA(0,1,1)(0,0,2)_6$ model was used which takes the form $(1-B)X_t= (1+\theta_1B)(1+\Theta_1B^6+\Theta_2B^{12})Z_t$. While I was not successful in predicting this, the predictions themselves were not too far off and leaves room for another model that can accurately achieve the original goal.
+
+## Methodology
+
+In this project, the Box-Jenkins methodology was applied to predict the monthly averages of free throw attempts. The Box-Jenkins method is compatible with nonstationary time series with polynomial trend and period. This method for time-series analysis can be broken down into the following stages: identification, estimation, diagnostic checking, and forecasting. The first step is to plot the data and to determine whether the series is stationary, non-seasonal, or has a constant variance. If any of those requirements are violated, the model needs differencing or transformation to remove undesired characteristics.
+
+Once that is established, identify the orders of the SARIMA model. A SARIMA model takes the form $\phi(B)\Phi(B^s)(1-B)^d(1-B^s)^DX_t=\theta(B)\Theta(B^s)Z_t$, where $Zt$ \~ Gaussian White Noise. $\theta(z)$ represents the non-seasonal moving average portion of the model with order q and $\Theta(z)$ takes on the seasonal moving average portion of the model with order Q. q and Q are determined by looking at any significant lags 1, 2, 3, … and 1s, 2s, 3s… on the Autocorrelation Function (ACF). $\phi(z)$ has an order p and represents the non-seasonal autoregressive portion of the model. $\Phi(z)$ represents the seasonal autoregressive portion of the model with order P. Similarly to moving averages, p and P are found by looking at lags 1, 2, 3, … and 1s, 2s, 3s… but on the Partial Autocorrelation Function (PACF).
+
+Once a model is chosen, the residuals are checked to see whether they resemble Gaussian white noise with a variety of tests. If the residuals pass all of the checks, then the model can be used to forecast future events. In the situation where it does not pass these checks, it is necessary to go back and see what is wrong with the model.
+
+## Data
+
+```{r}
+# reading in original data
+team_stats <- read.csv('../data/TeamStatistics.csv')
+
+# formatting data as monthly averages of free throw 
+fta_monthly <- team_stats %>%
+  # only looking at Regular Season games
+  filter(gameType == "Regular Season") %>%
+  
+  # formatting as monthly events
+  mutate(year_month = floor_date(as_date(gameDate), "month")) %>%
+  group_by(year_month) %>%
+  
+  # average fta per month
+  summarise(fta_monthly = mean(freeThrowsAttempted, na.rm = T),
+            n_games = n()) %>%
+  
+  # filtering out seasons before year 1980 and after 2019
+  filter(year_month >= "1990-10-1", year_month < "2019-10-1") %>%
+  
+  mutate(m = month(year_month), 
+         season = if_else(m >= 10, year(year_month), year(year_month) - 1L))
+
+# removing months 5 and 10
+ts_fta <- fta_monthly %>%
+  filter(!(m %in% c(5,10))) %>%
+  arrange(year_month) %>%
+  pull(fta_monthly) %>% 
+  ts()
+
+# splitting data 
+ts_train <- ts_fta[1:162]
+ts_test <- ts_fta[163:168]
+```
+
+For this report, R was the primary language used for all of the coding, and the data was sourced from a Kaggle dataset called “NBA Dataset: Box Scores and Stats (1947 - Today)”. Specifically, I used “TeamStatistics.csv” which captures the box score of every game from 1947 to today. For the focus of this report, I only looked at the years 1990-2019 and regular-season games from November to April. It is important to note that there are months outside of this range that had games and averages but were cut out in order to create a simpler dataset to work with. These were removed based on how many games they had compared to the rest of the months. I decided to cut the years off at 2019 because the 2020 season of the NBA went on lockdown because of COVID, which created irregularities in the data. It is important to also note that the NBA went on a lockout twice within this time range, 1998-199 and 2011, which may create irregularities in the data. The model was trained on the years 1990-2018 and predicts the monthly average free throw attempts in the year 2019. Below are the first 6 months of the training data.
+
+```{r}
+ts_train[1:6]
+```
+
+# Peeking at the Data
+
+```{r}
+# initial plot
+t <- 1:length(ts_train)
+
+plot.ts(ts_train, type = "l", xlab = "Time (Months)",
+        ylab = "Average Free Throws", 
+        main = "Average Monthly Free Throw Attempts")
+abline(lm(ts_train ~ t), col = "red", lty = 2)
+abline(h = mean(ts_train), col = "blue")
+```
+
+Looking at the plot of monthly average free throw attempts over time, it is apparent that the data shows a negative linear trend. On the plot, the mean line is represented by the blue line and the trend is represented as the red dashed line. This means the series lacks a constant mean and is not stationary. In terms of seasonality, it’s hard to tell whether there is a seasonal component at a quick glance. There may be no seasonal term, but more testing would be required to make a firm conclusion on this.
+
+```{r}
+y <- ts(as.numeric(ts_train), frequency = 6)
+
+decomp <- decompose(y)
+
+plot(decomp)
+```
+
+There are two main takeaways from looking at the decomposition of the data. The first one is that the suspicions that there is a linear trend within the series are true. Second, there exists a seasonal trend within the data. After differencing at lag 1 once, lag 1 twice, lag 6 once, and lag 1 and then 6, the differenced series that had the lowest variance was differencing once at lag 1. The seasonal component was determined to be 6 because within the confines of this project, a season is approximately 6 full months long.
+
+# Transforming the Series
+
+## Box-Cox Transformations
+
+While visually the series doesn’t have any major changes in variance, using the boxcox function in R tells us that a transformation should be used to stabilize the variance and further normalize the series.
+
+\newpage
+
+```{r, fig.height=3.4}
+t <- 1:length(ts_train)
+
+bc_fta <- boxcox(ts_train ~ t)
+
+ts_fta_bc <- log(ts_train)
+
+# hist of transformed series
+hist(ts_fta_bc, xlab = "", freq = F, main = "Histogram of Box-Cox Transformed Series")
+lines(density(ts_fta_bc), col = "dodgerblue4", lwd = 2)
+```
+
+$$f_{\lambda}(U_t) = \ln(U_t), \text{ if } U_t > 0 \text{ and } \lambda = 0$$ $$f_{\lambda}(U_t) = \frac{1}{\lambda}(U^\lambda_t-1), \text{ if } U_t \ge 0 \text{ and } \lambda \ne 0$$
+
+The confidence interval for lambda is approximately [-1.5, 1.5], with the highest likelihood estimate being $\lambda = 0.0606$. There are two things that can be done with this information, the first being to not transform the data. The confidence interval is wide and includes -1/1, which indicates that a transformation would be unnecessary for this model. When looking at the highest likelihood $\lambda$, it can be approximated to be 0, making taking the log of the series the second option. With all of this information, I ultimately decided to take the log of the series. Looking at the histogram of the transformed data, the histogram now resembles a bell-shaped curve even more than before.
+
+\newpage
+
+## Differencing the Series
+
+```{r, fig.height=3}
+par(mfrow = c(1,2))
+ts_fta_bc_d1 <- diff(ts_fta_bc, lag = 1)
+
+plot.ts(ts_fta_bc_d1, main = "Differenced at Lag 1", ylab = "")
+
+# acf of transformed and differenced series
+acf(ts_fta_bc_d1, main = "ACF Differenced at Lag 1")
+cat("Variance: ", var(ts_fta_bc_d1))
+```
+
+In order to remove any linear trend from the series, it has to be differenced at lag 1. Looking at the series after differencing at lag 1, the linear trend has been removed from the series and appears to be approximately stationary to the eye. The ACF shows us a few significant lags that may tell us something about the model later down the line. The variance doesn’t tell us anything yet but will be used to compare series that are differentiated differently.
+
+```{r, fig.height=3}
+par(mfrow = c(1,2))
+# differencing at lag 1 and then 1 again
+ts_fta_bc_d1_1 <- diff(ts_fta_bc_d1, lag = 1)
+
+plot.ts(ts_fta_bc_d1_1, main = "Differenced at Lag 1 Twice", ylab = "")
+
+# acf of transformed and differenced series
+acf(ts_fta_bc_d1_1, main = "ACF Differenced at Lag 1 Twice")
+cat("Variance: ", var(ts_fta_bc_d1_1))
+```
+
+To make sure all linear trend is gone, I differenced at lag 1 again. After differencing at lag 1 twice, three things stand out to me. First, the plot has more major spikes than before. Second, lag 1 of the ACF has a large negative value that is approximately -0.5. Finally, the variance grew. All of these factors led to the fact that the series is overdifferenced and that the series should not be differenced twice at lag 1.
+
+```{r, fig.height=3}
+par(mfrow = c(1,2))
+# differencing at lag 1 and then 6
+ts_fta_bc_d1_6 <- diff(ts_fta_bc_d1, lag = 6)
+
+plot.ts(ts_fta_bc_d1_6, main = "Differenced at Lag 1 and 6", ylab = "")
+
+# acf of transformed and differenced series
+acf(ts_fta_bc_d1_6, main = "ACF Differenced at Lag 1 and 6")
+cat("Variance: ", var(ts_fta_bc_d1_6))
+```
+
+Before talking about differencing at lag 6, it should be noted as to why I chose 6 as the seasonal component of the model. In most time series models shown in the class, we use 12 because we are covering the months in the year. In this project, months are still being dealt with but we are only looking at months from November to April. This makes 6 our seasonal component. After differencing at lag 1 and then lag 6, a few things are apparent. The first thing that stands out is that lag 6 is protruding towards -0.5 like when lag 1 was differenced twice. The second thing that is apparent is that the variance has increased when this difference was done. Like with differencing at lag 1 twice, these factors led to the fact that the series is overdifferenced and that this is not the model that should be proceeded with.
+
+```{r, fig.height=3}
+hist(ts_fta_bc_d1, xlab = "", freq = F, main = "Histogram of the Series Differenced at 1")
+curve(dnorm(x, mean = mean(ts_fta_bc_d1), sd = sd(ts_fta_bc_d1)), add = T
+      , col = "dodgerblue4", lwd = 2)
+```
+
+After deciding that the model should only be differenced at lag 1, the histogram of the series appears to be approximately normal. The blue line over the graph is the true normal distribution and the histogram roughly follows it. It should be noted that there is a small outlier at 0.15.
+
+\newpage
+
+# Model Identification
+
+```{r, fig.height=3}
+acf(ts_fta_bc_d1, lag.max = 6, main = "ACF of the Differenced Series")
+acf(ts_fta_bc_d1, lag.max = 50, main = "ACF of the Differenced Series Zoomed Out")
+```
+
+Looking at the plot of the autocorrelation function (ACF), 3 lags stand out to me. The first of the three lags was lag 1, hinting towards the fact that q may equal 1 for the model. The other two lags that stood out to me were lags 6 and 12. While this could indicate that q is equal to 6 or 12 as well, it more importantly indicates that Q is equal to 1 or 2 with s equaling 6.
+
+```{r, fig.height=3}
+pacf(ts_fta_bc_d1, lag.max = 6, main = "PACF of the Differenced Series")
+pacf(ts_fta_bc_d1, lag.max = 50, main = "PACF of the Differenced Series Zoomed Out")
+```
+
+The partial autocorrelation function (PACF) plot shows that lags 1, 2, and 12 are significant, and that p and P may be equal to 2. However, the PACF behavior may result from q = 1. This means that there is a possibility that p and P could equal 0. With these options for p, P, q, and Q, I proceeded to identify the best SARIMA model based on the AICc. Because there were multiple models I was testing, I decided to only show the output of the most important models based on the lowest AICc.
+
+```{r, results='hide'}
+# SARIMA(2, 1, 1) (0, 0, 2)6
+(SARIMA211_002_6 <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+
+(SARIMA211_002_6_0Check <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F, 
+      fixed = c(NA, 0 , NA, 0, NA),
+      method = "ML"))
+
+# SARIMA(2, 1, 1) (0, 0, 1)6
+(SARIMA211_001_6 <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      method = "ML"))
+
+(SARIMA211_001_6_0Check <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      transform.pars = F, 
+      fixed = c(0, 0 , NA, 0),
+      method = "ML"))
+
+# SARIMA(0, 1, 1) (0, 0, 1)6
+(SARIMA011_001_6 <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      method = "ML"))
+
+(SARIMA011_001_6_0Check <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      transform.pars = F, 
+      fixed = c(NA, 0),
+      method = "ML"))
+
+# SARIMA(0, 1, 1) (0, 0, 2)6
+(SARIMA011_002_6 <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+
+(SARIMA011_002_6_0Check <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F,
+      fixed = c(NA, 0, NA),
+      method = "ML"))
+```
+
+\newpage
+
+```{r}
+# SARIMA(2, 1, 1) (0, 0, 2)6
+(SARIMA211_002_6 <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+
+(SARIMA211_002_6_0Check <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F, 
+      fixed = c(NA, 0 , NA, 0, NA),
+      method = "ML"))
+```
+
+The first model I had was a $SARIMA(2, 1, 1) (0, 0, 2)_6$, which had an AICc of -634.64. The confidence intervals for the coefficients AR2 and SMA1 included 0, so after setting those values to 0, there was a new model with an AICc of -636.62.
+
+The second model was a $SARIMA(2, 1, 1) (0, 0, 1)_6$ model with an AICc of -630.91. Like the first model, this one had coefficients with zero in their confidence intervals. After setting AR1, AR2, and SMA1 to 0, the model had an AICc of -633.08.
+
+The third model was a $SARIMA(0, 1, 1) (0, 0, 1)_6$ model with an AICc of -633.22. This model only had one coefficient with a 0 in its confidence interval, and after setting SMA1 to 0, the model had an AICc of -633.08.
+
+\newpage
+
+```{r}
+# SARIMA(0, 1, 1) (0, 0, 2)6
+(SARIMA011_002_6 <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+
+(SARIMA011_002_6_0Check <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F,
+      fixed = c(NA, 0, NA),
+      method = "ML"))
+```
+
+The last model checked was $SARIMA(0, 1, 1) (0, 0, 2)_6$, which had an AICc of -635.96. The same story goes for this model, where SMA1 has a 0 in its confidence interval. After setting it to 0, it has an AICc of -637.1.
+
+| SARIMA Model | AICc Value |
+|------------------------------------|------------------------------------|
+| $SARIMA(2,1,1)(0,0,2)_6$ | -634.64 |
+| $SARIMA(2,1,1)(0,0,2)_6$ AR2 and SMA1 coefficients set to 0 | ***-636.62*** |
+| $SARIMA(2,1,1)(0,0,1)_6$ | -630.91 |
+| $SARIMA(2,1,1)(0,0,1)_6$ AR1, AR2, and SMA1 coefficients set to 0 | -633.08 |
+| $SARIMA(0,1,1)(0,0,1)_6$ |  -633.22 |
+| $SARIMA(0,1,1)(0,0,1)_6$ SMA1 coefficient set to 0 | -633.08 |
+| $SARIMA(0,1,1)(0,0,2)_6$ | -635.96 |
+| $SARIMA(0,1,1)(0,0,2)_6$ SMA1 coefficient set to 0 | ***-637.1*** |
+
+The table above is a compilation of all of the potential models and their AICc in order of when they were presented. The models with the lowest AICc’s were $SARIMA(0, 1, 1) (0, 0, 2)_6$, with the SMA1 coefficient set to 0, and $SARIMA(2, 1, 1) (0, 0, 2)_6$, with the AR2 and SMA1 coefficients set to 0. These AICc values are bolded. These are the models chosen to proceed with diagnostic checking.
+
+# Diagnostic Checking
+
+When applying diagnostic checks on residuals, the main goal is to see whether the residuals resemble Gaussian white noise to assess the model’s fit. When looking at the plot of the residuals, there should be no trend, seasonal trend, or change in variance. If any of the following exists, that means something was missed when differencing or transforming the series.
+
+The next step is to assess whether the residuals are Gaussian, which is done in three ways. The first way is to check whether the histogram of the residuals resembles a symmetric bell-shaped curve. The second way is to plot the residuals on a Normal Q-Q plot and check whether a majority of the points are plotted on the Q-Q line. The last way to check is by using the Shapiro-Wilk test. $H_0$ says that the residuals are normally distributed/Gaussian. $H_a$ says that the residuals are not normally distributed. We use the test statistic $W=\frac{(\sum_{i=1}^na_ix_{(i)})^2}{\sum_{i=1}^n(x_i\bar x)^2}$ and reject normality if the values of W are too small or when the p-value is less than 5%.
+
+When looking at the ACF and PACF of the residuals, there should be no significant lags which reflect the characteristics of white noise. The reason why we do not want any significant lags is that if there were one, that would mean that the residuals could be represented as a moving average model or an autoregressive model. The Yule-Walker fit on the residuals should also reflect this with an estimation of AR(0). Anything else would indicate that there is an autoregressive structure within the residuals that needs to be implemented in the model.
+
+The Portmanteau Tests, in general, all check for whether the residuals resemble white noise but in different ways. The Box-Pierce test has the null hypothesis that the residuals are white noise (due to uncorrelation), where h is approximately $\sqrt{n}$ and n represents the sample size. The alternative hypothesis would be the contrast, where the residuals are not white noise. The test statistic is $Q_W=n\sum_{j=1}^h\hat\rho_{\hat W}^2(j) \sim \chi^2(h-p-q)$. We reject the null hypothesis when $Q_W > \chi^2_{(1-\alpha)}(h-p-q)$ or when $p < \alpha$. The Ljung-Box test has a similar null and alternative hypothesis, but has a different test statistic because of the addition of a weighting factor. It has the test statistic $\tilde{Q}_W=n(n+2)\sum_{j=1}^h\hat\rho_{\hat W}^2(j)/(n-j) \sim \chi^2(h-p-q)$ and rejects $H_0$ when $p < \alpha$ or $\tilde{Q}_W > \chi^2_{(1-\alpha)}(h-p-q)$. Finally, McLeod-Li checks whether the squared residuals are correlated. Its null hypothesis states the squared residuals are not correlated and the alternative hypothesis assumes the opposite. It has a test statistic of $\tilde{Q}_{WW}=n(n+2)\sum_{j=1}^h \tilde\rho_{\hat W \hat W}^2 (j)/(n-j) \sim \chi^2(h)$ and rejects $H_0$ when $p < \alpha$ or $\tilde{Q}_{WW}>X^2_{1-\alpha}(h)$. Note that $\hat{\rho}_{\hat W \hat W}(h) = \sum_{t=1}^{n-h}(\hat W^2_t - \bar W^2)(\hat W^2_{t+h} - \bar W^2)/\sum_{t=1}^n(\hat W^2_t - \bar W^2)^2, h=1,2,...$.If all of these tests are passed, then the model can proceed to forecasting, but if not, something in the model has to be tweaked. For all tests $\alpha=0.05$.
+
+## $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA1 coefficient set to 0
+
+```{r, fig.height=3, fig.width=3.5}
+plot.roots(NULL, polyroot(c(1, 0, 0.1871)), size = 3,
+           main = "Roots of Seasonal Moving Average")
+```
+
+This model is purely a moving average model, so it can be assumed that it’s stationary. $|\theta_1| < 1$ and the roots of the seasonal moving average component lie outside of the unit circle, so it can be inferred that the model is invertible.
+
+```{r, fig.height=3}
+res1 <- residuals(SARIMA011_002_6_0Check)
+
+plot(res1, type = "l", ylab = "Residuals", main = "Plot of Residuals")
+```
+
+The residuals seem to be stationary, with no clear indication of linear trend, seasonal trend, major change in variance, or major spikes. In other words, the plot of residuals over time resembles white noise.
+
+```{r, fig.height=3}
+par(mfrow = c(1,2))
+
+hist(res1, freq = F, ylim = c(0, 13), main = "Histogram of Residuals")
+lines(density(res1), col = "dodgerblue4", lwd = 2)
+
+qqnorm(res1)
+qqline(res1)
+```
+
+Looking at the histogram of residuals, the residuals take on a symmetric bell-shaped curve, indicating that the distribution of residuals is normal. Looking at the Q-Q plot, the same story is repeated, where a majority of the points lie on the Q-Q line. There are points on the right side of the plot that deviate away from the Q-Q line, but overall the plot is hinting towards the fact that the residuals are Gaussian.
+
+```{r, fig.height=4}
+acf(res1, lag.max = 25, main = "ACF of Residuals")
+pacf(res1, lag.max = 25, main = "PACF of Residuals")
+```
+
+Both of the plots of ACF and PACF show no significant lags at any point. Because they are insignificant, they can be counted as zeros. This indicates that there is no moving average model, autoregressive model, or a mixture of the two models that can represent the residuals.
+
+\newpage
+
+```{r}
+h1 <- round(sqrt(length(res1)))
+
+ar(res1, aic = TRUE, order.max = NULL, method = c("yule-walker"))
+
+shapiro.test(res1)
+Box.test(res1, lag = h1, type = "Box-Pierce", fitdf = 2)
+Box.test(res1, lag = h1, type = "Ljung-Box", fitdf = 2)
+Box.test(res1^2, lag = h1, type = "Ljung-Box", fitdf = 0)
+```
+
+The order of the residuals is selected to be 0, which supports the previous statement. None of the Portmanteau tests fail, meaning that we have residuals that resemble white noise. h was approximated to be 13, but why are the degrees of freedom on the Box-Pierce/Ljung-Box test 11 and not 10? This is because the SMA1 coefficient is set to 0, meaning that its coefficient was not estimated from the data. This is why the degrees of freedom on those tests are 11. While the model passed every test so far, it did end up rejecting the null hypothesis of the Shapiro-Wilk test. This indicates that the distribution of the residuals of this model is not normal. This will be addressed after the diagnostic checking of SARIMA(2, 1, 1) (0, 0, 2)6, with AR2 and SMA1 coefficients set to 0.
+
+\newpage
+
+## $SARIMA(2, 1, 1) (0, 0, 2)_6$, with AR2 and SMA1 coefficients set to 0
+
+```{r, fig.height=2.75, fig.width=3.75}
+plot.roots(NULL, polyroot(c(1, 0, 0.1875)), size = 3,
+           main = "Roots of Seasonal Moving Average")
+```
+
+Since $\phi_2$ is set to 0 and $|\phi_1| < 1$, it can be deduced that the model is causal. $|\theta_1| < 1$ and the roots of the seasonal autoregressive portion of the model lie outside of the unit circle, making it stationary.
+
+```{r, fig.height=3}
+res2 <- residuals(SARIMA211_002_6_0Check)
+
+plot(res2, type = "l")
+```
+
+Looking at the plot of residuals over time, there visually seems to be no trend, no seasonal trend, no major spikes, and no change in variance. At a glance, the plot of residuals over time appears to be stationary and resembles white noise.
+
+```{r, fig.height=3}
+par(mfrow = c(1,2))
+
+hist(res2, freq = F, ylim = c(0, 13))
+lines(density(res2), col = "dodgerblue4", lwd = 2)
+
+qqnorm(res2)
+qqline(res2)
+```
+
+Looking at the histogram, the residuals take on a symmetric bell-shaped curve, which hints that the residuals may be Gaussian. This point is further backed by the Q-Q plot, with a majority of the points lying on the Q-Q line, with only a few points at the end straying away. Both of these plots support the fact that the residuals may be Gaussian.
+
+```{r}
+par(mfrow = c(1,2))
+acf(res2, lag.max = 25)
+pacf(res2, lag.max = 25)
+```
+
+Both of the plots of ACF and PACF show no significant lags at any point, which passes this portion of the diagnostic check. This is ideal because this hints towards the fact that the residuals cannot be represented as a moving average model, an autoregressive model, or a combination of the two.
+
+\newpage
+
+```{r}
+h2 <- round(sqrt(length(res2)))
+
+ar(res2, aic = TRUE, order.max = NULL, method = c("yule-walker"))
+
+shapiro.test(res2)
+Box.test(res2, lag = h2, type = "Box-Pierce", fitdf = 3)
+Box.test(res2, lag = h2, type = "Ljung-Box", fitdf = 3)
+Box.test(res2^2, lag = h2, type = "Ljung-Box", fitdf = 0)
+```
+
+The order of the residuals for this model is also selected to be 0. All of the Portmanteau tests passed, further implying that the residuals resemble white noise. The degrees of freedom for the Box-Pierce/Ljung-Box test are 10 because the AR2 and the SMA1 coefficients are set to 0. By estimating only 3 coefficients, the degrees of freedom for those tests are 10. This model suffers from the same problem as the previous one. There is an issue with the Shapiro-Wilk test even though the histogram and Q-Q plot visually appear to be Gaussian.
+
+There is a method on page 44 of the Lecture Notes where a transformation of the model is done. More specifically, there are outliers within the distribution, making it non-Gaussian. To deal with this, the residuals of the model are modeled as an ARMA model. The next step would be to separate the ARMA model into two sides: one with just the residuals of the original model and the other with the AR coefficient, MA coefficient, and a Gaussian term. Finally, the new definition of residuals would be plugged into the original equation, providing a model that is potentially shifted and has Gaussian residuals. I mentioned that it potentially shifts the model because it is not guaranteed that the model will shift. I mention this now instead of implementing it myself because there is no example code in the course that shows how to do this, and I have been advised by a T.A. to mention it rather than implement it on my own.
+
+# Forecasting
+
+```{r}
+final_model <- SARIMA011_002_6_0Check
+
+# predicting 6 steps ahead
+pred.tr <- predict(final_model, n.ahead = 6)
+
+# upper and lower bounds
+U.tr <- pred.tr$pred + 2*pred.tr$se
+L.tr <- pred.tr$pred - 2*pred.tr$se
+```
+
+Based on the highest AICc and passing every other diagnostic check on residuals, the final model chosen was $SARIMA(0, 1, 1) (0, 0, 2)_6$, with the SMA1 coefficient set to 0 and has the equation $X_t-X_{t-1} = Z_t-0.4356Z_{t-1} + 0.1871Z_{-12}-0.0815Z_{t-13}$. As stated at the beginning of the report, this model will be used to predict the average free throw attempts in the 2019 Regular Season using the predict function in R.
+
+```{r, fig.height=3.75}
+# forecast on original series
+pred.orig <- exp(pred.tr$pred)
+U = exp(U.tr)
+L = exp(L.tr)
+
+ts.plot(ts_train, xlim = c(1,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)), main = "Forecasted Average Free Throws per Month", 
+        ylab = "Average Free Throws", xlab = "Time(Months)")
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
+```
+
+The original series was done on the log of the original data because of the Box-Cox transformation, and to convert the forecast/confidence intervals back to the original state, the exponential of each value was taken. The confidence interval is represented by the blue dashed line and the forecasted predictions are represented by the orange circles. The non-transformed series has a wide confidence interval and closely bunched predictions, centered roughly around 21. The interval roughly ranges from 19 to 24, which is around $\frac{1}{3}$ to $\frac{1}{2}$ of the range of average free throws.
+
+```{r, fig.height=3}
+ts.plot(ts_train, xlim = c(150,length(ts_train) + 6), ylim = c(min(ts_train, L), max(U, ts_train)), main = "Forecasted Average Free Throws per Month", xlab = "Time(Month)",
+        ylab = "Average Free Throws")
+
+# testing data line
+lines((length(ts_train)+1):(length(ts_train)+length(ts_test)), ts_test, col = "#43CD80")
+
+# confidence interval lines
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+
+# layered forecast points
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "red")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
+```
+
+The black line from months 150 to 162 is the original data and the green line from months 163 to 168 represents the testing data that the model was not trained on. As you can see, the forecast did not accurately predict the true monthly free-throw-attempt averages except for the last month. All forecasts underestimated the true value, and the confidence intervals for November to February didn’t capture the true value either. This poor performance could be due to the jump in the monthly average of free throw attempts which the model struggled to detect/account for. That being said, the average distance between the true value and the forecasted value was not too far off, with the average value being around 1.8 free throw attempts per month off. While this isn’t the accuracy I had hoped for, it leaves room for improvement with a different model and more techniques.
+
+# Conclusion
+
+One thing that could have been improved on but wasn’t implemented was the normalization of residuals using the method stated at the end of the Diagnostic Checking section. This method was brought up to me by T.A. Isaiah Katz in an office hours meeting I attended with him. While initially we wanted to implement it in the code, I was told that there was no code from the class to reference and to instead mention how it would have been done conceptually. The other improvement I could’ve made was regularizing my initial data. There were two NBA lockout years that I had forgotten about while working on my project that could have resulted in irregularities being formed. In this situation, I could either remove these years or find another way to fill in these gaps. Finally, I believe that the Box-Jenkins methodology for time series might not be the most ideal way to forecast future monthly averages. Basketball has many outside variables that impact the game but cannot be modeled with the chosen methodology. Perhaps a different methodology not taught in this course could be applied and do better.
+
+While the ultimate goal of this project was to predict the monthly average free throw attempts from November 2018 to April 2019, the model I produced with Box-Jenkins methodology was not successful. The predictions produced with the model, $X_t-X_{t-1} = Z_t-0.4356Z_{t-1} + 0.1871Z_{-12}-0.0815Z_{t-13}$, were on average 1.8 free throws lower than the true rate, but over half of the values were not even contained in the confidence interval. The nail in the coffin for my model was the jump in average free-throw attempts, which the model handled poorly. While I was unsuccessful in my goal, getting this close to the true monthly average free throw rate leaves me optimistic that it is possible to accurately predict this rate and that I can achieve this goal in the future.
+
+# References
+
+- \underline{\href{https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores}{NBA Dataset: Box Scores and Stats (1947 - Today) (link is attatched)}}
+
+- Lecture Notes for Weeks 1-9 F26, page 42-44
+
+- Lecture 15 Slides F26
+
+  - Decomposition of series
+
+    - Used in slide 8 and implementation is in slide 30
+
+    - I didn't remember going over this in class lectures prior, but I thought that the implementation and information gathered from it was interesting and worth including.
+
+- Week 4, Lecture Slides
+
+- Week 6, Lecture Slides
+
+- Check your Understanding: Weeks 6-7
+
+\newpage
+
+# Appendix
+
+```{r, eval=FALSE, echo=TRUE}
+# libraries and seed
+library(tidyverse)
+library(MASS)
+library(ggplot2)
+library(ggfortify)
+library(qpcR)
+source("../class_resources/plot.roots.R")
+set.seed(13)
+
+# reading in data
+team_stats <- read.csv('../data/TeamStatistics.csv')
+
+# formatting data as monthly averages of free throw 
+fta_monthly <- team_stats %>%
+  # only looking at Regular Season games
+  filter(gameType == "Regular Season") %>%
+  
+  # formatting as monthly events
+  mutate(year_month = floor_date(as_date(gameDate), "month")) %>%
+  group_by(year_month) %>%
+  
+  # average fta per month
+  summarise(fta_monthly = mean(freeThrowsAttempted, na.rm = T),
+            n_games = n()) %>%
+  
+  # filtering out seasons before year 1980 and after 2019
+  filter(year_month >= "1990-10-1", year_month < "2019-10-1") %>%
+  
+  mutate(m = month(year_month), 
+         season = if_else(m >= 10, year(year_month), year(year_month) - 1L))
+
+# removing months 5 and 10
+ts_fta <- fta_monthly %>%
+  filter(!(m %in% c(5,10))) %>%
+  arrange(year_month) %>%
+  pull(fta_monthly) %>% 
+  ts()
+
+# splitting data 
+ts_train <- ts_fta[1:162]
+ts_test <- ts_fta[163:168]
+
+# peek at first 6 averages
+ts_train[1:6]
+
+# decomposition of series
+y <- ts(as.numeric(ts_train), frequency = 6)
+
+decomp <- decompose(y)
+
+plot(decomp)
+
+# box-cox of series
+par(mfrow = c(1,2))
+
+t <- 1:length(ts_train)
+
+bc_fta <- boxcox(ts_train ~ t)
+
+ts_fta_bc <- log(ts_train)
+
+# hist of transformed series
+hist(ts_fta_bc, xlab = "", freq = F, main = "Histogram of Box-Cox Transformed Series")
+lines(density(ts_fta_bc), col = "dodgerblue4", lwd = 2)
+
+# differencing of series at lag 1 once
+par(mfrow = c(1,2))
+ts_fta_bc_d1 <- diff(ts_fta_bc, lag = 1)
+
+plot.ts(ts_fta_bc_d1, main = "Differenced at Lag 1", ylab = "")
+
+# acf of transformed and differenced series
+acf(ts_fta_bc_d1, main = "ACF Differenced at Lag 1")
+cat("Variance: ", var(ts_fta_bc_d1))
+
+# differencing at lag 1 and then 1 again
+ts_fta_bc_d1_1 <- diff(ts_fta_bc_d1, lag = 1)
+
+plot.ts(ts_fta_bc_d1_1, main = "Differenced at Lag 1 Twice", ylab = "")
+
+# acf of transformed and differenced series
+acf(ts_fta_bc_d1_1, main = "ACF Differenced at Lag 1 Twice")
+cat("Variance: ", var(ts_fta_bc_d1_1))
+
+par(mfrow = c(1,2))
+# differencing at lag 1 and then 6
+ts_fta_bc_d1_6 <- diff(ts_fta_bc_d1, lag = 6)
+
+plot.ts(ts_fta_bc_d1_6, main = "Differenced at Lag 1 and 6", ylab = "")
+
+# acf of transformed and differenced series
+acf(ts_fta_bc_d1_6, main = "ACF Differenced at Lag 1 and 6")
+cat("Variance: ", var(ts_fta_bc_d1_6))
+
+# histogram of transformed and differenced series with normal distribution superimposed
+hist(ts_fta_bc_d1, xlab = "", freq = F, main = "Histogram of the Series Differenced at 1")
+curve(dnorm(x, mean = mean(ts_fta_bc_d1), sd = sd(ts_fta_bc_d1)), add = T
+      , col = "dodgerblue4", lwd = 2)
+
+# acf
+acf(ts_fta_bc_d1, lag.max = 6, main = "ACF of the Differenced Series")
+acf(ts_fta_bc_d1, lag.max = 50, main = "ACF of the Differenced Series Zoomed Out")
+
+# pacf
+pacf(ts_fta_bc_d1, lag.max = 6, main = "PACF of the Differenced Series")
+pacf(ts_fta_bc_d1, lag.max = 50, main = "PACF of the Differenced Series Zoomed Out")
+
+# model coefficient estimation
+# not all models were shown but the ones with the lowest AICc were
+# SARIMA(2, 1, 1) (0, 0, 2)6
+(SARIMA211_002_6 <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+
+(SARIMA211_002_6_0Check <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F, 
+      fixed = c(NA, 0 , NA, 0, NA),
+      method = "ML"))
+
+# SARIMA(2, 1, 1) (0, 0, 1)6
+(SARIMA211_001_6 <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      method = "ML"))
+
+(SARIMA211_001_6_0Check <- arima(ts_fta_bc, order = c(2, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      transform.pars = F, 
+      fixed = c(0, 0 , NA, 0),
+      method = "ML"))
+
+# SARIMA(0, 1, 1) (0, 0, 1)6
+(SARIMA011_001_6 <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      method = "ML"))
+
+(SARIMA011_001_6_0Check <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 1), period = 6),
+      transform.pars = F, 
+      fixed = c(NA, 0),
+      method = "ML"))
+
+# SARIMA(0, 1, 1) (0, 0, 2)6
+(SARIMA011_002_6 <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      method = "ML"))
+
+(SARIMA011_002_6_0Check <- arima(ts_fta_bc, order = c(0, 1, 1), 
+      seasonal = list(order = c(0, 0, 2), period = 6),
+      transform.pars = F,
+      fixed = c(NA, 0, NA),
+      method = "ML"))
+
+# Diagnostic Checking
+## $SARIMA(0, 1, 1) (0, 0, 2)_6$, with SMA1 coefficient set to 0
+# plot of roots
+plot.roots(NULL, polyroot(c(1, 0, 0.1871)), size = 3,
+           main = "Roots of Seasonal Moving Average")
+
+# plot of residuals
+res1 <- residuals(SARIMA011_002_6_0Check)
+
+plot(res1, type = "l", ylab = "Residuals", main = "Plot of Residuals")
+
+par(mfrow = c(1,2))
+
+# histogram of residuals
+hist(res1, freq = F, ylim = c(0, 13), main = "Histogram of Residuals")
+lines(density(res1), col = "dodgerblue4", lwd = 2)
+
+# Q-Q plot of residuals
+qqnorm(res1)
+qqline(res1)
+
+# P/ACF of residuals
+# I decided for the P/ACF plots to take up the whole page because all of the tests
+# with text outputs would end up taking a whole page and I did not want to have
+# the text output to be on two pages and not have an explanation bellow
+acf(res1, lag.max = 25, main = "ACF of Residuals")
+pacf(res1, lag.max = 25, main = "PACF of Residuals")
+
+# all text output tests
+h1 <- round(sqrt(length(res1)))
+
+ar(res1, aic = TRUE, order.max = NULL, method = c("yule-walker"))
+
+shapiro.test(res1)
+Box.test(res1, lag = h1, type = "Box-Pierce", fitdf = 2)
+Box.test(res1, lag = h1, type = "Ljung-Box", fitdf = 2)
+Box.test(res1^2, lag = h1, type = "Ljung-Box", fitdf = 0)
+
+## $SARIMA(2, 1, 1) (0, 0, 2)_6$, with AR2 and SMA1 coefficients set to 0
+# plot of roots
+plot.roots(NULL, polyroot(c(1, 0, 0.1875)), size = 3,
+           main = "Roots of Seasonal Moving Average")
+
+# plot of residuals
+res2 <- residuals(SARIMA211_002_6_0Check)
+
+plot(res2, type = "l")
+
+par(mfrow = c(1,2))
+
+# histogram of residuals
+hist(res1, freq = F, ylim = c(0, 13), main = "Histogram of Residuals")
+lines(density(res1), col = "dodgerblue4", lwd = 2)
+
+# Q-Q plot of residuals
+qqnorm(res1)
+qqline(res1)
+
+# P/ACF of residuals
+par(mfrow = c(1,2))
+acf(res2, lag.max = 25)
+pacf(res2, lag.max = 25)
+
+# all text output tests 
+h2 <- round(sqrt(length(res2)))
+
+ar(res2, aic = TRUE, order.max = NULL, method = c("yule-walker"))
+
+shapiro.test(res2)
+Box.test(res2, lag = h2, type = "Box-Pierce", fitdf = 3)
+Box.test(res2, lag = h2, type = "Ljung-Box", fitdf = 3)
+Box.test(res2^2, lag = h2, type = "Ljung-Box", fitdf = 0)
+
+# final model
+final_model <- SARIMA011_002_6_0Check
+
+# predicting 6 steps ahead
+pred.tr <- predict(final_model, n.ahead = 6)
+
+# upper and lower bounds
+U.tr <- pred.tr$pred + 2*pred.tr$se
+L.tr <- pred.tr$pred - 2*pred.tr$se
+
+# forecast on original series
+pred.orig <- exp(pred.tr$pred)
+U = exp(U.tr)
+L = exp(L.tr)
+
+# plot of testing data
+ts.plot(ts_train, xlim = c(1,length(ts_train) + 6), 
+        ylim = c(min(ts_train, L), max(U, ts_train)), 
+        main = "Forecasted Average Free Throws per Month", 
+        ylab = "Average Free Throws", xlab = "Time(Months)")
+
+# confidence interval
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+
+# forecasted predictions
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
+
+# zoom in plot of forecasted data with true values 
+ts.plot(ts_train, xlim = c(150,length(ts_train) + 6), ylim = c(min(ts_train, L), 
+                                                               max(U, ts_train)), 
+        main = "Forecasted Average Free Throws per Month", xlab = "Time(Month)",
+        ylab = "Average Free Throws")
+
+# testing data line
+lines((length(ts_train)+1):(length(ts_train)+length(ts_test)), ts_test, 
+      col = "#43CD80")
+
+# confidence interval lines
+lines(U, col = "#0000CD", lty = "dashed")
+lines(L, col = "#0000CD", lty = "dashed")
+
+# layered forecast points
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "red")
+points((length(ts_train) + 1):(length(ts_train)+6), pred.orig, col = "#F88158")
+
+# average distance between true value and forecasted value
+# all values underestimate the true value so there is no addition of negative and positive values
+# absolute value is taken purely out of precaution 
+mean(abs(ts_test - pred.orig))
+```
